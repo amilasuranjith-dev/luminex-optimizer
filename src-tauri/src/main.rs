@@ -13,6 +13,7 @@ mod storage;
 
 use crate::core::settings::SettingsRepository;
 use crate::core::supervisor::ModuleSupervisor;
+use crate::modules::cleaner::CleanerModule;
 use crate::modules::dummy_test::DummyTestModule;
 use crate::modules::network_radar::NetworkRadarModule;
 use crate::modules::port_hunter::PortHunterModule;
@@ -31,6 +32,7 @@ pub struct AppState {
     pub telemetry_module: Arc<TelemetryModule>,
     pub network_module: Arc<NetworkRadarModule>,
     pub port_hunter_module: Arc<PortHunterModule>,
+    pub cleaner_module: Arc<CleanerModule>,
 }
 
 fn create_or_show_window(app: &tauri::AppHandle) {
@@ -75,6 +77,7 @@ fn main() {
     let telemetry_module = Arc::new(TelemetryModule::new());
     let network_module = Arc::new(NetworkRadarModule::new());
     let port_hunter_module = Arc::new(PortHunterModule::new());
+    let cleaner_module = Arc::new(CleanerModule::new(Arc::new(db.clone())));
 
     let state = AppState {
         db,
@@ -84,6 +87,7 @@ fn main() {
         telemetry_module,
         network_module,
         port_hunter_module,
+        cleaner_module,
     };
 
     let builder = tauri::Builder::default()
@@ -143,6 +147,7 @@ fn main() {
             let telemetry = app_state.telemetry_module.clone();
             let network = app_state.network_module.clone();
             let port_hunter = app_state.port_hunter_module.clone();
+            let cleaner = app_state.cleaner_module.clone();
             let settings_clone = app_state.settings.clone();
 
             tauri::async_runtime::spawn(async move {
@@ -156,6 +161,7 @@ fn main() {
                 supervisor
                     .register(Box::new(PortHunterAdapter(port_hunter)))
                     .await;
+                supervisor.register(Box::new(CleanerAdapter(cleaner))).await;
                 if let Ok(settings) = settings_clone.load() {
                     let _ = supervisor.sync_with_settings(&settings).await;
                 }
@@ -197,6 +203,9 @@ fn main() {
             ipc::refresh_socket_table,
             ipc::preview_kill_process,
             ipc::execute_kill_process,
+            ipc::preview_clean_plan,
+            ipc::execute_clean_plan,
+            ipc::get_cleaner_audit_history,
         ]);
 
     builder
@@ -298,6 +307,31 @@ impl crate::core::module::LuminexModule for PortHunterAdapter {
     }
     fn setting_key(&self) -> &'static str {
         "enable_port_hunter"
+    }
+    async fn start(
+        &self,
+        ctx: crate::core::module::ModuleContext,
+    ) -> crate::core::error::AppResult<()> {
+        self.0.start(ctx).await
+    }
+    async fn stop(&self) -> crate::core::error::AppResult<()> {
+        self.0.stop().await
+    }
+    fn health(&self) -> crate::core::module::ModuleHealth {
+        self.0.health()
+    }
+}
+
+// Adapter wrapper for cleaner module
+struct CleanerAdapter(Arc<CleanerModule>);
+
+#[async_trait::async_trait]
+impl crate::core::module::LuminexModule for CleanerAdapter {
+    fn id(&self) -> &'static str {
+        "cleaner"
+    }
+    fn setting_key(&self) -> &'static str {
+        "enable_cleaner"
     }
     async fn start(
         &self,

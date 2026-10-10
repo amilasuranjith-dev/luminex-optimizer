@@ -12,7 +12,7 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
     { id: "dashboard" as TabId, label: "Overview", icon: LayoutDashboard, enabled: true },
     { id: "network" as TabId, label: "Network Radar", icon: Radio, enabled: true },
     { id: "ports" as TabId, label: "Port Hunter", icon: Cpu, enabled: true },
-    { id: "cleaner" as TabId, label: "Cleaner", icon: Trash2, enabled: false, slice: "S04" },
+    { id: "cleaner" as TabId, label: "Cleaner", icon: Trash2, enabled: true },
     { id: "devtools" as TabId, label: "Dev Tools", icon: Wrench, enabled: false, slice: "S05" },
     { id: "settings" as TabId, label: "Settings", icon: Sliders, enabled: true },
   ];

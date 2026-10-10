@@ -12,8 +12,8 @@ Last Updated: 2026-10-10
 | **S01** | **Telemetry** | CPU/RAM live gauges (S01a), GPU via PDH + NVML (S01b), temperatures with honest labelling (S01c) | **VERIFIED** | 2026-10-10 | Gate exit 0, 60s sparklines, kill-switch 0% CPU, NVML fallback |
 | **S02** | **Network Radar** | Adapter classifier, physical vs tunnel de-duplication, SQLite daily usage logging | **VERIFIED** | 2026-10-10 | Gate exit 0, Dual-stream NetMod/WireGuard de-duplication, SQLite daily logging |
 | **S03** | **Port Hunter** | TCP/UDP socket table, process details resolution, kill ladder, protected deny-list | **VERIFIED** | 2026-10-10 | Gate exit 0, Two-phase stored kill plans, PID-reuse protection, secret redaction |
-| **S04** | **Cleaner** | Dev Shield allowlist/deny-list pipeline, junk scanning, preview/execute stored plan, audit log | **IN_PROGRESS** | — | Starting Slice S04 |
-| **S05** | **Dev Toolkit** | node_modules sweeper, PATH doctor, hosts switcher, build compile throttle monitor | **BLOCKED** | — | Awaiting S04 |
+| **S04** | **Cleaner** | Dev Shield allowlist/deny-list pipeline, junk scanning, preview/execute stored plan, audit log | **VERIFIED** | 2026-10-10 | Gate exit 0, Developer Shield deny-list, preview plan TTL, audit ledger |
+| **S05** | **Dev Toolkit** | node_modules sweeper, PATH doctor, hosts switcher, build compile throttle monitor | **IN_PROGRESS** | — | Starting Slice S05 |
 | **S06** | **Analytics** | SQLite historical analytics, retention pruning, bandwidth trends | **BLOCKED** | — | Awaiting S05 |
 | **S07** | **Hardening & Release** | Capabilities audit, CSP, code signing, installer packaging, 8-hour soak test | **BLOCKED** | — | Awaiting S06 |
 | **S08** | **Partition (Gated)** | S08.0 Feasibility ADR spike → Tier 0 Read-Only Layout Analysis → Tier 1 Adjacent unallocated space resize | **GATED** | — | Feasibility ADR required before code |

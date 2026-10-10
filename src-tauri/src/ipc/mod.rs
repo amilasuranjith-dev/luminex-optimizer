@@ -147,3 +147,40 @@ pub async fn execute_kill_process(
         .await
         .map_err(IpcError::from)
 }
+
+#[tauri::command]
+pub async fn preview_clean_plan(
+    categories: Vec<luminex_platform::CleanCategory>,
+    state: State<'_, AppState>,
+) -> Result<luminex_platform::CleanPreviewResponse, IpcError> {
+    state
+        .cleaner_module
+        .preview_clean_plan(categories)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn execute_clean_plan(
+    plan_id: String,
+    selected_paths: Vec<String>,
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<luminex_platform::CleanExecutionReport, IpcError> {
+    state
+        .cleaner_module
+        .execute_clean_plan(&plan_id, selected_paths, dry_run)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub fn get_cleaner_audit_history(
+    limit: usize,
+    state: State<'_, AppState>,
+) -> Result<Vec<luminex_platform::CleanerAuditEntry>, IpcError> {
+    state
+        .cleaner_module
+        .get_audit_history(limit)
+        .map_err(IpcError::from)
+}

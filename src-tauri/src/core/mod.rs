@@ -9,7 +9,9 @@ mod export_types {
     use super::module::ModuleHealth;
     use super::settings::AppSettings;
     use luminex_platform::{
-        KillExecutionResult, KillPreviewResponse, ProcessDetails, SocketEntry, SocketProtocol,
+        CleanCandidate, CleanCategory, CleanExecutionReport, CleanPreviewResponse,
+        CleanerAuditEntry, KillExecutionResult, KillPreviewResponse, ProcessDetails, RiskLevel,
+        SocketEntry, SocketProtocol,
     };
     use ts_rs::TS;
 
@@ -24,5 +26,11 @@ mod export_types {
         let _ = ProcessDetails::export_all();
         let _ = KillPreviewResponse::export_all();
         let _ = KillExecutionResult::export_all();
+        let _ = CleanCategory::export_all();
+        let _ = RiskLevel::export_all();
+        let _ = CleanCandidate::export_all();
+        let _ = CleanPreviewResponse::export_all();
+        let _ = CleanExecutionReport::export_all();
+        let _ = CleanerAuditEntry::export_all();
     }
 }

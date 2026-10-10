@@ -36,6 +36,15 @@ pub enum DbWriteTask {
         tunnel_out_delta: u64,
         respond_to: SyncSender<AppResult<()>>,
     },
+    RecordCleanerAudit {
+        timestamp_ms: u64,
+        category: String,
+        path: String,
+        bytes_freed: u64,
+        mode: String,
+        success: bool,
+        respond_to: SyncSender<AppResult<()>>,
+    },
 }
 
 #[derive(Clone)]
@@ -121,6 +130,29 @@ impl AppDb {
                                 ).map(|_| ()).map_err(AppError::from);
                                 let _ = respond_to.send(res);
                             }
+                            DbWriteTask::RecordCleanerAudit {
+                                timestamp_ms,
+                                category,
+                                path,
+                                bytes_freed,
+                                mode,
+                                success,
+                                respond_to,
+                            } => {
+                                let res = conn.execute(
+                                    "INSERT INTO cleaner_audit (timestamp_ms, category, path, bytes_freed, mode, success)
+                                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                                    rusqlite::params![
+                                        timestamp_ms as i64,
+                                        category,
+                                        path,
+                                        bytes_freed as i64,
+                                        mode,
+                                        if success { 1 } else { 0 },
+                                    ],
+                                ).map(|_| ()).map_err(AppError::from);
+                                let _ = respond_to.send(res);
+                            }
                         }
                     }
                 }
@@ -175,6 +207,29 @@ impl AppDb {
             tx.execute("PRAGMA user_version = 2", [])?;
             tx.commit()?;
             user_version = 2;
+        }
+
+        if user_version < 3 {
+            let tx = conn.transaction()?;
+            tx.execute(
+                "CREATE TABLE IF NOT EXISTS cleaner_audit (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp_ms INTEGER NOT NULL,
+                    category TEXT NOT NULL,
+                    path TEXT NOT NULL,
+                    bytes_freed INTEGER NOT NULL,
+                    mode TEXT NOT NULL,
+                    success INTEGER NOT NULL
+                )",
+                [],
+            )?;
+            tx.execute(
+                "CREATE INDEX IF NOT EXISTS idx_cleaner_audit_time ON cleaner_audit (timestamp_ms)",
+                [],
+            )?;
+            tx.execute("PRAGMA user_version = 3", [])?;
+            tx.commit()?;
+            user_version = 3;
         }
 
         let _ = user_version;
@@ -235,6 +290,29 @@ impl AppDb {
                             tunnel_in_delta as i64,
                             tunnel_out_delta as i64,
                             now
+                        ],
+                    ).map(|_| ()).map_err(AppError::from);
+                    let _ = respond_to.send(res);
+                }
+                DbWriteTask::RecordCleanerAudit {
+                    timestamp_ms,
+                    category,
+                    path,
+                    bytes_freed,
+                    mode,
+                    success,
+                    respond_to,
+                } => {
+                    let res = conn.execute(
+                        "INSERT INTO cleaner_audit (timestamp_ms, category, path, bytes_freed, mode, success)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                        rusqlite::params![
+                            timestamp_ms as i64,
+                            category,
+                            path,
+                            bytes_freed as i64,
+                            mode,
+                            if success { 1 } else { 0 },
                         ],
                     ).map(|_| ()).map_err(AppError::from);
                     let _ = respond_to.send(res);
@@ -321,5 +399,115 @@ impl AppDb {
         } else {
             Ok(None)
         }
+    }
+
+    pub fn record_cleaner_audit(
+        &self,
+        category: &str,
+        path: &str,
+        bytes_freed: u64,
+        mode: &str,
+        success: bool,
+    ) -> AppResult<()> {
+        let (tx, rx) = sync_channel(1);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+
+        self.write_tx
+            .send(DbWriteTask::RecordCleanerAudit {
+                timestamp_ms: now,
+                category: category.to_string(),
+                path: path.to_string(),
+                bytes_freed,
+                mode: mode.to_string(),
+                success,
+                respond_to: tx,
+            })
+            .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+        rx.recv()
+            .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
+    }
+
+    pub fn get_cleaner_audit_history(
+        &self,
+        limit: usize,
+    ) -> AppResult<Vec<luminex_platform::cleaner::CleanerAuditEntry>> {
+        if self.db_path.to_string_lossy() == ":memory:" {
+            return Ok(Vec::new());
+        }
+        let conn = Self::open_connection(&self.db_path)?;
+        let mut stmt = conn.prepare(
+            "SELECT id, timestamp_ms, category, path, bytes_freed, mode, success
+             FROM cleaner_audit ORDER BY timestamp_ms DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([limit as i64], |row| {
+            let cat_str: String = row.get(2)?;
+            let category = match cat_str.as_str() {
+                "SystemJunk" => luminex_platform::cleaner::CleanCategory::SystemJunk,
+                "BrowserCaches" => luminex_platform::cleaner::CleanCategory::BrowserCaches,
+                "DevCaches" => luminex_platform::cleaner::CleanCategory::DevCaches,
+                _ => luminex_platform::cleaner::CleanCategory::OemLeftovers,
+            };
+            let id: i64 = row.get(0)?;
+            let ts: i64 = row.get(1)?;
+            let path: String = row.get(3)?;
+            let freed: i64 = row.get(4)?;
+            let mode: String = row.get(5)?;
+            let success_int: i32 = row.get(6)?;
+
+            Ok(luminex_platform::cleaner::CleanerAuditEntry {
+                id,
+                timestamp_ms: ts as u64,
+                category,
+                path,
+                bytes_freed: freed as u64,
+                mode,
+                success: success_int == 1,
+            })
+        })?;
+
+        let mut res = Vec::new();
+        for r in rows {
+            res.push(r?);
+        }
+        Ok(res)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_cleaner_audit_storage() -> AppResult<()> {
+        let db_path = std::env::temp_dir().join(format!(
+            "luminex_cleaner_test_{}.db",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let db = AppDb::new(&db_path)?;
+
+        db.record_cleaner_audit("SystemJunk", "C:\\Temp\\foo.tmp", 1024, "dry_run", true)?;
+
+        let history = db.get_cleaner_audit_history(10)?;
+
+        assert_eq!(history.len(), 1);
+        if let Some(entry) = history.first() {
+            assert_eq!(
+                entry.category,
+                luminex_platform::cleaner::CleanCategory::SystemJunk
+            );
+            assert_eq!(entry.path, "C:\\Temp\\foo.tmp");
+            assert_eq!(entry.bytes_freed, 1024);
+            assert_eq!(entry.mode, "dry_run");
+            assert!(entry.success);
+        }
+
+        let _ = std::fs::remove_file(&db_path);
+        Ok(())
     }
 }

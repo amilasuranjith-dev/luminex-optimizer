@@ -5,9 +5,14 @@
     clippy::indexing_slicing
 )]
 
+pub mod cleaner;
 pub mod network;
 pub mod process;
 pub mod telemetry;
+pub use cleaner::{
+    is_path_protected, CleanCandidate, CleanCategory, CleanExecutionReport, CleanPreviewResponse,
+    CleanerAuditEntry, CleanerProbe, FakeCleanerProbe, RiskLevel, WindowsCleanerProbe,
+};
 pub use network::{
     classify_adapter, AdapterClass, FakeNetworkProbe, NetworkProbe, RawAdapterSample,
     WindowsNetworkProbe,

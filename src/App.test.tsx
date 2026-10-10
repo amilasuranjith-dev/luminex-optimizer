@@ -78,3 +78,32 @@ describe("Zombie Port & Process Hunter (S03)", () => {
     expect(screen.queryByText(/PROCESS TERMINATION LADDER/i)).not.toBeInTheDocument();
   });
 });
+
+describe("System Cleaner & Developer Shield (S04)", () => {
+  it("navigates to Cleaner, scans categories, and executes dry-run simulation", async () => {
+    render(<App />);
+    const cleanerTab = screen.getByRole("button", { name: /cleaner/i });
+    fireEvent.click(cleanerTab);
+
+    // Verify Developer Shield banner
+    expect(await screen.findByText(/Developer Shield Active/i)).toBeInTheDocument();
+    expect(screen.getByText(/System Junk/i)).toBeInTheDocument();
+    expect(screen.getByText(/Developer Caches/i)).toBeInTheDocument();
+
+    // Trigger scan
+    const scanBtn = screen.getByRole("button", { name: /scan selected roots/i });
+    fireEvent.click(scanBtn);
+
+    // Check preview results
+    expect(await screen.findByText(/Scan Results Preview/i)).toBeInTheDocument();
+    expect(screen.getByText(/Dry Run Simulation/i)).toBeInTheDocument();
+
+    // Click Simulate Clean
+    const simulateBtn = screen.getByRole("button", { name: /simulate clean/i });
+    fireEvent.click(simulateBtn);
+
+    // Verify report alert
+    expect(await screen.findByText(/Dry-Run Simulation Complete/i)).toBeInTheDocument();
+  });
+});
+
