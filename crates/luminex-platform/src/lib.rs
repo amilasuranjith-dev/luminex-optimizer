@@ -5,7 +5,12 @@
     clippy::indexing_slicing
 )]
 
+pub mod network;
 pub mod telemetry;
+pub use network::{
+    classify_adapter, AdapterClass, FakeNetworkProbe, NetworkProbe, RawAdapterSample,
+    WindowsNetworkProbe,
+};
 pub use telemetry::{
     CpuMemoryMetrics, FakeTelemetryProbe, GpuMetrics, TelemetryProbe, TelemetrySnapshot,
     ThermalMetrics, WindowsTelemetryProbe,

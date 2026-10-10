@@ -17,3 +17,4 @@ Thumbs.db
 /verify.ps1
 /.agent/
 crates/src/
+.cargo/config.toml

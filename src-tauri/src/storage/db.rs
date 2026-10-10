@@ -4,10 +4,31 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::thread;
 
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, export_to = "../../src/bindings/DailyNetworkUsage.ts")]
+pub struct DailyNetworkUsage {
+    pub date: String,
+    pub physical_in_bytes: u64,
+    pub physical_out_bytes: u64,
+    pub tunnel_in_bytes: u64,
+    pub tunnel_out_bytes: u64,
+    pub last_updated_ms: u64,
+}
+
 pub enum DbWriteTask {
     SetSetting {
         key: String,
         value: String,
+        respond_to: SyncSender<AppResult<()>>,
+    },
+    RecordNetworkDaily {
+        date: String,
+        physical_in_delta: u64,
+        physical_out_delta: u64,
+        tunnel_in_delta: u64,
+        tunnel_out_delta: u64,
         respond_to: SyncSender<AppResult<()>>,
     },
 }
@@ -63,6 +84,38 @@ impl AppDb {
                                 ).map(|_| ()).map_err(AppError::from);
                                 let _ = respond_to.send(res);
                             }
+                            DbWriteTask::RecordNetworkDaily {
+                                date,
+                                physical_in_delta,
+                                physical_out_delta,
+                                tunnel_in_delta,
+                                tunnel_out_delta,
+                                respond_to,
+                            } => {
+                                let now = std::time::SystemTime::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .unwrap_or_default()
+                                    .as_millis() as i64;
+                                let res = conn.execute(
+                                    "INSERT INTO network_daily_usage (date, physical_in_bytes, physical_out_bytes, tunnel_in_bytes, tunnel_out_bytes, last_updated_ms)
+                                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                                     ON CONFLICT(date) DO UPDATE SET
+                                        physical_in_bytes = physical_in_bytes + excluded.physical_in_bytes,
+                                        physical_out_bytes = physical_out_bytes + excluded.physical_out_bytes,
+                                        tunnel_in_bytes = tunnel_in_bytes + excluded.tunnel_in_bytes,
+                                        tunnel_out_bytes = tunnel_out_bytes + excluded.tunnel_out_bytes,
+                                        last_updated_ms = excluded.last_updated_ms",
+                                    rusqlite::params![
+                                        date,
+                                        physical_in_delta as i64,
+                                        physical_out_delta as i64,
+                                        tunnel_in_delta as i64,
+                                        tunnel_out_delta as i64,
+                                        now
+                                    ],
+                                ).map(|_| ()).map_err(AppError::from);
+                                let _ = respond_to.send(res);
+                            }
                         }
                     }
                 }
@@ -101,6 +154,24 @@ impl AppDb {
             user_version = 1;
         }
 
+        if user_version < 2 {
+            let tx = conn.transaction()?;
+            tx.execute(
+                "CREATE TABLE IF NOT EXISTS network_daily_usage (
+                    date TEXT PRIMARY KEY,
+                    physical_in_bytes INTEGER NOT NULL,
+                    physical_out_bytes INTEGER NOT NULL,
+                    tunnel_in_bytes INTEGER NOT NULL,
+                    tunnel_out_bytes INTEGER NOT NULL,
+                    last_updated_ms INTEGER NOT NULL
+                )",
+                [],
+            )?;
+            tx.execute("PRAGMA user_version = 2", [])?;
+            tx.commit()?;
+            user_version = 2;
+        }
+
         let _ = user_version;
         Ok(())
     }
@@ -131,7 +202,91 @@ impl AppDb {
                     ).map(|_| ()).map_err(AppError::from);
                     let _ = respond_to.send(res);
                 }
+                DbWriteTask::RecordNetworkDaily {
+                    date,
+                    physical_in_delta,
+                    physical_out_delta,
+                    tunnel_in_delta,
+                    tunnel_out_delta,
+                    respond_to,
+                } => {
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis() as i64;
+                    let res = conn.execute(
+                        "INSERT INTO network_daily_usage (date, physical_in_bytes, physical_out_bytes, tunnel_in_bytes, tunnel_out_bytes, last_updated_ms)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                         ON CONFLICT(date) DO UPDATE SET
+                            physical_in_bytes = physical_in_bytes + excluded.physical_in_bytes,
+                            physical_out_bytes = physical_out_bytes + excluded.physical_out_bytes,
+                            tunnel_in_bytes = tunnel_in_bytes + excluded.tunnel_in_bytes,
+                            tunnel_out_bytes = tunnel_out_bytes + excluded.tunnel_out_bytes,
+                            last_updated_ms = excluded.last_updated_ms",
+                        rusqlite::params![
+                            date,
+                            physical_in_delta as i64,
+                            physical_out_delta as i64,
+                            tunnel_in_delta as i64,
+                            tunnel_out_delta as i64,
+                            now
+                        ],
+                    ).map(|_| ()).map_err(AppError::from);
+                    let _ = respond_to.send(res);
+                }
             }
+        }
+    }
+
+    pub fn record_network_daily(
+        &self,
+        date: &str,
+        p_in: u64,
+        p_out: u64,
+        t_in: u64,
+        t_out: u64,
+    ) -> AppResult<()> {
+        let (tx, rx) = sync_channel(1);
+        self.write_tx
+            .send(DbWriteTask::RecordNetworkDaily {
+                date: date.to_string(),
+                physical_in_delta: p_in,
+                physical_out_delta: p_out,
+                tunnel_in_delta: t_in,
+                tunnel_out_delta: t_out,
+                respond_to: tx,
+            })
+            .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+        rx.recv()
+            .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
+    }
+
+    pub fn get_daily_network_usage(&self, date: &str) -> AppResult<Option<DailyNetworkUsage>> {
+        if self.db_path.to_string_lossy() == ":memory:" {
+            return Ok(None);
+        }
+        let conn = Self::open_connection(&self.db_path)?;
+        let mut stmt = conn.prepare(
+            "SELECT date, physical_in_bytes, physical_out_bytes, tunnel_in_bytes, tunnel_out_bytes, last_updated_ms
+             FROM network_daily_usage WHERE date = ?1",
+        )?;
+        let mut rows = stmt.query([date])?;
+        if let Some(row) = rows.next()? {
+            let p_in: i64 = row.get(1)?;
+            let p_out: i64 = row.get(2)?;
+            let t_in: i64 = row.get(3)?;
+            let t_out: i64 = row.get(4)?;
+            let updated: i64 = row.get(5)?;
+            Ok(Some(DailyNetworkUsage {
+                date: row.get(0)?,
+                physical_in_bytes: p_in as u64,
+                physical_out_bytes: p_out as u64,
+                tunnel_in_bytes: t_in as u64,
+                tunnel_out_bytes: t_out as u64,
+                last_updated_ms: updated as u64,
+            }))
+        } else {
+            Ok(None)
         }
     }
 

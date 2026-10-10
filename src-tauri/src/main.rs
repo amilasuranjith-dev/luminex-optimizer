@@ -14,6 +14,7 @@ mod storage;
 use crate::core::settings::SettingsRepository;
 use crate::core::supervisor::ModuleSupervisor;
 use crate::modules::dummy_test::DummyTestModule;
+use crate::modules::network_radar::NetworkRadarModule;
 use crate::modules::telemetry::TelemetryModule;
 use crate::storage::db::AppDb;
 use std::sync::Arc;
@@ -27,6 +28,7 @@ pub struct AppState {
     pub supervisor: ModuleSupervisor,
     pub dummy_module: Arc<DummyTestModule>,
     pub telemetry_module: Arc<TelemetryModule>,
+    pub network_module: Arc<NetworkRadarModule>,
 }
 
 fn create_or_show_window(app: &tauri::AppHandle) {
@@ -69,6 +71,7 @@ fn main() {
     let supervisor = ModuleSupervisor::new(db.clone());
     let dummy_module = Arc::new(DummyTestModule::new());
     let telemetry_module = Arc::new(TelemetryModule::new());
+    let network_module = Arc::new(NetworkRadarModule::new());
 
     let state = AppState {
         db,
@@ -76,6 +79,7 @@ fn main() {
         supervisor,
         dummy_module,
         telemetry_module,
+        network_module,
     };
 
     let builder = tauri::Builder::default()
@@ -133,12 +137,16 @@ fn main() {
             let supervisor = app_state.supervisor.clone();
             let dummy = app_state.dummy_module.clone();
             let telemetry = app_state.telemetry_module.clone();
+            let network = app_state.network_module.clone();
             let settings_clone = app_state.settings.clone();
 
             tauri::async_runtime::spawn(async move {
                 supervisor.register(Box::new(DummyTestAdapter(dummy))).await;
                 supervisor
                     .register(Box::new(TelemetryAdapter(telemetry)))
+                    .await;
+                supervisor
+                    .register(Box::new(NetworkRadarAdapter(network)))
                     .await;
                 if let Ok(settings) = settings_clone.load() {
                     let _ = supervisor.sync_with_settings(&settings).await;
@@ -173,6 +181,10 @@ fn main() {
             ipc::get_telemetry_snapshot,
             ipc::get_telemetry_history,
             ipc::set_telemetry_visibility,
+            ipc::get_network_snapshot,
+            ipc::get_network_history,
+            ipc::get_network_adapters,
+            ipc::get_daily_network_usage,
         ]);
 
     builder
@@ -224,6 +236,31 @@ impl crate::core::module::LuminexModule for TelemetryAdapter {
     }
     fn setting_key(&self) -> &'static str {
         "enable_telemetry"
+    }
+    async fn start(
+        &self,
+        ctx: crate::core::module::ModuleContext,
+    ) -> crate::core::error::AppResult<()> {
+        self.0.start(ctx).await
+    }
+    async fn stop(&self) -> crate::core::error::AppResult<()> {
+        self.0.stop().await
+    }
+    fn health(&self) -> crate::core::module::ModuleHealth {
+        self.0.health()
+    }
+}
+
+// Adapter wrapper for network radar module
+struct NetworkRadarAdapter(Arc<NetworkRadarModule>);
+
+#[async_trait::async_trait]
+impl crate::core::module::LuminexModule for NetworkRadarAdapter {
+    fn id(&self) -> &'static str {
+        "network_radar"
+    }
+    fn setting_key(&self) -> &'static str {
+        "enable_network_radar"
     }
     async fn start(
         &self,
