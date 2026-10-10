@@ -71,3 +71,35 @@ pub fn set_telemetry_visibility(visible: bool, state: State<'_, AppState>) -> Re
     state.telemetry_module.set_visibility(visible);
     Ok(())
 }
+
+#[tauri::command]
+pub fn get_network_snapshot(
+    state: State<'_, AppState>,
+) -> Result<Option<crate::modules::network_radar::NetworkSnapshot>, IpcError> {
+    Ok(state.network_module.get_snapshot())
+}
+
+#[tauri::command]
+pub fn get_network_history(
+    state: State<'_, AppState>,
+) -> Result<Vec<crate::modules::network_radar::NetworkSnapshot>, IpcError> {
+    Ok(state.network_module.get_history())
+}
+
+#[tauri::command]
+pub fn get_network_adapters(
+    state: State<'_, AppState>,
+) -> Result<Vec<luminex_platform::RawAdapterSample>, IpcError> {
+    Ok(state.network_module.get_adapters())
+}
+
+#[tauri::command]
+pub fn get_daily_network_usage(
+    date: String,
+    state: State<'_, AppState>,
+) -> Result<Option<crate::storage::db::DailyNetworkUsage>, IpcError> {
+    state
+        .db
+        .get_daily_network_usage(&date)
+        .map_err(IpcError::from)
+}

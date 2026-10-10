@@ -39,3 +39,14 @@ describe("Hardware Telemetry (S01)", () => {
     expect(screen.getByText(/HARDWARE THERMAL SENSORS/i)).toBeInTheDocument();
   });
 });
+
+describe("Network Radar (S02)", () => {
+  it("navigates to Network Radar and renders dual-stream and de-duplication badge", async () => {
+    render(<App />);
+    const networkTab = screen.getByRole("button", { name: /network radar/i });
+    fireEvent.click(networkTab);
+    expect(await screen.findByText(/TRUE PHYSICAL BANDWIDTH/i)).toBeInTheDocument();
+    expect(screen.getByText(/TUNNEL \/ VPN STREAM/i)).toBeInTheDocument();
+    expect(screen.getByText(/DE-DUPLICATION ACTIVE/i)).toBeInTheDocument();
+  });
+});
