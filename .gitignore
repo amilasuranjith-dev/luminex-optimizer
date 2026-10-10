@@ -11,3 +11,8 @@ Thumbs.db
 # App data
 *.corrupt*
 .luminex_data/
+
+# Root loose duplicates (official copies in scripts/, docs/, .agents/)
+/architecture.md
+/verify.ps1
+/.agent/
