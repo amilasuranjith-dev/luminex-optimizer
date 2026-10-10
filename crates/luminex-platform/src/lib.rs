@@ -6,10 +6,15 @@
 )]
 
 pub mod network;
+pub mod process;
 pub mod telemetry;
 pub use network::{
     classify_adapter, AdapterClass, FakeNetworkProbe, NetworkProbe, RawAdapterSample,
     WindowsNetworkProbe,
+};
+pub use process::{
+    check_protected_process, FakeProcessProbe, KillExecutionResult, KillPreviewResponse,
+    ProcessDetails, ProcessProbe, SocketEntry, SocketProtocol, WindowsProcessProbe,
 };
 pub use telemetry::{
     CpuMemoryMetrics, FakeTelemetryProbe, GpuMetrics, TelemetryProbe, TelemetrySnapshot,
@@ -27,6 +32,12 @@ pub enum PlatformError {
     AccessDenied,
     #[error("Process not found")]
     ProcessNotFound,
+    #[error("Protected process cannot be terminated: {0}")]
+    ProtectedProcess(String),
+    #[error("PID reuse detected: target process was replaced")]
+    PidReused,
+    #[error("Operation timed out: {0}")]
+    Timeout(String),
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
 }

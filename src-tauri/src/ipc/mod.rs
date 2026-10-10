@@ -103,3 +103,47 @@ pub fn get_daily_network_usage(
         .get_daily_network_usage(&date)
         .map_err(IpcError::from)
 }
+
+#[tauri::command]
+pub fn get_socket_table(
+    state: State<'_, AppState>,
+) -> Result<Vec<luminex_platform::SocketEntry>, IpcError> {
+    Ok(state.port_hunter_module.get_sockets())
+}
+
+#[tauri::command]
+pub async fn refresh_socket_table(
+    state: State<'_, AppState>,
+) -> Result<Vec<luminex_platform::SocketEntry>, IpcError> {
+    state
+        .port_hunter_module
+        .refresh_sockets_now()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn preview_kill_process(
+    pid: u32,
+    state: State<'_, AppState>,
+) -> Result<luminex_platform::KillPreviewResponse, IpcError> {
+    state
+        .port_hunter_module
+        .preview_kill(pid)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn execute_kill_process(
+    plan_id: String,
+    force: bool,
+    tree: bool,
+    state: State<'_, AppState>,
+) -> Result<luminex_platform::KillExecutionResult, IpcError> {
+    state
+        .port_hunter_module
+        .execute_kill(&plan_id, force, tree)
+        .await
+        .map_err(IpcError::from)
+}
