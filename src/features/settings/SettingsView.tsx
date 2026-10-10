@@ -1,11 +1,11 @@
 import React, { useEffect } from "react";
 import { useSettingsStore } from "../../store/settingsStore";
 import { useThemeStore, ThemeName } from "../../store/themeStore";
-import { Sliders, Shield, Palette } from "lucide-react";
+import { Monitor, Moon, Shield, Sliders, Sun } from "lucide-react";
 
 export const SettingsView: React.FC = () => {
   const { settings, loading, loadSettings, updateSetting } = useSettingsStore();
-  const { theme, setTheme } = useThemeStore();
+  const { theme, resolvedTheme, setTheme } = useThemeStore();
 
   useEffect(() => {
     void loadSettings();
@@ -30,43 +30,44 @@ export const SettingsView: React.FC = () => {
       {loading && <p className="text-xs font-mono text-luminex-textMuted">Syncing configuration with SQLite...</p>}
 
       {/* Visual Identity Section */}
-      <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60 space-y-4">
-        <div className="flex items-center space-x-2 text-xs font-mono text-luminex-text">
-          <Palette className="w-4 h-4 text-luminex-accent" />
-          <span className="font-bold uppercase tracking-wider">Visual Identity Theme</span>
+      <div className="p-5 rounded-[14px] border border-luminex-border bg-luminex-surface/80 shadow-card space-y-4">
+        <div className="flex items-center space-x-2 text-sm font-semibold text-luminex-text">
+          <Monitor className="w-4 h-4 text-luminex-accent" />
+          <span>Appearance</span>
         </div>
-        <p className="text-xs text-luminex-textMuted font-mono">
-          Dynamic CSS variable engine. Switching themes changes UI tokens and SVG glows without app reload.
+        <p className="text-sm text-luminex-textMuted">
+          Follows Windows by default, with light and dark overrides. Emerald and orange are reserved for highlights and charts.
         </p>
-        <div className="flex space-x-4">
-          <button
-            onClick={() => void handleThemeChange("luminex-emerald")}
-            className={`flex items-center space-x-2 px-4 py-2 rounded border text-xs font-mono transition-all ${
-              theme === "luminex-emerald"
-                ? "border-[#00FF66] bg-[#00FF66]/10 text-[#00FF66]"
-                : "border-luminex-border bg-luminex-surface text-luminex-textMuted hover:border-luminex-textMuted"
-            }`}
-          >
-            <span className="w-2.5 h-2.5 rounded-full bg-[#00FF66]" />
-            <span>LUMINEX EMERALD</span>
-          </button>
-
-          <button
-            onClick={() => void handleThemeChange("luminex-orange")}
-            className={`flex items-center space-x-2 px-4 py-2 rounded border text-xs font-mono transition-all ${
-              theme === "luminex-orange"
-                ? "border-[#FF6B00] bg-[#FF6B00]/10 text-[#FF6B00]"
-                : "border-luminex-border bg-luminex-surface text-luminex-textMuted hover:border-luminex-textMuted"
-            }`}
-          >
-            <span className="w-2.5 h-2.5 rounded-full bg-[#FF6B00]" />
-            <span>CYBER ORANGE</span>
-          </button>
+        <div className="inline-flex rounded-xl border border-luminex-border bg-luminex-surface p-1">
+          {[
+            { id: "system" as ThemeName, label: "System", icon: Monitor },
+            { id: "light" as ThemeName, label: "Light", icon: Sun },
+            { id: "dark" as ThemeName, label: "Dark", icon: Moon },
+          ].map((option) => {
+            const Icon = option.icon;
+            return (
+              <button
+                key={option.id}
+                onClick={() => void handleThemeChange(option.id)}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                  theme === option.id
+                    ? "bg-luminex-accentDim text-luminex-text shadow-sm"
+                    : "text-luminex-textMuted hover:text-luminex-text"
+                }`}
+              >
+                <Icon className="w-4 h-4 text-luminex-accent" />
+                <span>{option.label}</span>
+              </button>
+            );
+          })}
         </div>
+        <p className="text-xs text-luminex-textMuted">
+          Current resolved theme: <span className="numeric text-luminex-text">{resolvedTheme}</span>
+        </p>
       </div>
 
       {/* Module Kill-Switches */}
-      <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60 space-y-4">
+      <div className="p-5 rounded-[14px] border border-luminex-border bg-luminex-surface/80 shadow-card space-y-4">
         <div className="flex items-center space-x-2 text-xs font-mono text-luminex-text">
           <Shield className="w-4 h-4 text-luminex-accent" />
           <span className="font-bold uppercase tracking-wider">Module Runtime Kill-Switches</span>

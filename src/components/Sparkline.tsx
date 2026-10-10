@@ -11,7 +11,7 @@ interface SparklineProps {
 
 export const Sparkline: React.FC<SparklineProps> = ({
   data,
-  color = "var(--luminex-accent)",
+  color = "var(--color-accent)",
   width = 160,
   height = 36,
   min = 0,
@@ -20,10 +20,10 @@ export const Sparkline: React.FC<SparklineProps> = ({
   if (!data || data.length < 2) {
     return (
       <div
-        className="flex items-center justify-center text-[10px] text-luminex-textMuted font-mono"
+        className="flex items-center justify-center text-[10px] text-luminex-textMuted"
         style={{ width, height }}
       >
-        Waiting for stream...
+        Waiting for data
       </div>
     );
   }
@@ -40,6 +40,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
 
   const pathD = `M ${points.join(" L ")}`;
   const areaD = `${pathD} L ${width},${height} L 0,${height} Z`;
+  const gradientId = `sparkline-${width}-${height}-${data.length}-${Math.round(max)}`;
 
   return (
     <svg
@@ -49,12 +50,12 @@ export const Sparkline: React.FC<SparklineProps> = ({
       className="overflow-visible"
     >
       <defs>
-        <linearGradient id={`sparkline-grad-${color}`} x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={color} stopOpacity="0.25" />
           <stop offset="100%" stopColor={color} stopOpacity="0.0" />
         </linearGradient>
       </defs>
-      <path d={areaD} fill={`url(#sparkline-grad-${color})`} />
+      <path d={areaD} fill={`url(#${gradientId})`} />
       <path
         d={pathD}
         fill="none"

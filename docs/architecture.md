@@ -400,17 +400,23 @@ CREATE TABLE IF NOT EXISTS app_settings (
 
 ---
 
-## 13. UI/UX Design System
+## 13. UI/UX Design System (Windows 11 Native Desktop)
 
-1. **Canvas:** deep void black — `#070A08` (Emerald) / `#0A0807` (Orange). Subtle texture from a **pre-rendered static tile (<= 4 KB)**, not runtime-generated noise (GPU cost). 1 px borders `rgba(255,255,255,0.07)`.
-2. **Themes** implemented as CSS custom properties under `[data-theme="emerald"|"orange"]`; switching is instant and needs no re-render of data.
-   - Emerald: glow `#00FF66`, secondary `#059669`, dim glow `rgba(0,255,102,0.08)`.
-   - Orange: glow `#FF6B00`, secondary `#EA580C`, dim glow `rgba(255,107,0,0.08)`.
-3. **Typography:** JetBrains Mono (data/headers) + Geist Sans (UI labels), self-hosted woff2 subsets.
-4. **Data visualisation:** hand-written **SVG** gauges and sparklines (fixed 60-point polylines); no chart library. (v1 said "canvas-rendered SVG", which is contradictory.)
-5. **Accessibility:** text contrast >= 4.5:1 (secondary text included), visible focus rings, full keyboard navigation, `prefers-reduced-motion` disables glow animation, colour is never the only status signal.
-6. **Layout:** left rail navigation per module, disabled modules shown muted with an inline "enable" action; destructive actions always use a distinct confirm pattern with a plain-language summary and size/count.
-7. **Performance:** Zustand selectors to limit re-renders, virtualised lists above ~200 rows, all `listen`/Channel subscriptions cleaned up on unmount.
+1. **Surfaces & Cards:** Calm neutral surfaces (Dark mode: `#0b0f19` canvas, `#111827` surface; Light mode: `#f8fafc` canvas, `#ffffff` surface). Rounded cards with 10–14px radius (`rounded-xl` / `rounded-2xl`), subtle 1px borders (`border-border`), and soft layered elevation shadows. Eliminates full-screen neon glare.
+2. **Themes & Accents:**
+   - Supported modes: **System Preference**, **Dark Mode**, and **Light Mode**.
+   - Accents (Emerald `#10b981` / Orange `#f97316`) used strictly for interactive highlights, active indicators, status badges, and chart metrics.
+   - Contrast ratio strictly >= 4.5:1 (WCAG AA) across all typography in both dark and light modes.
+3. **Typography:**
+   - UI Labels & Headings: Modern sans-serif font stack (`system-ui`, `"Segoe UI Variable Text"`, `"Segoe UI"`, `Inter`, `sans-serif`).
+   - Numeric Readouts & Telemetry: Monospace font stack (`"Cascadia Code"`, `Consolas`, `monospace`) strictly reserved for numbers, byte sizes, network rates, PIDs, and LBA offsets.
+4. **Data Visualisation:** Pure hand-crafted **SVG** gauges and 60-point sparklines with thin strokes (1.5–2px), subtle backdrop tracks, and soft gradient fills. Strictly zero external chart libraries.
+5. **Accessibility:** Text contrast >= 4.5:1, visible focus rings (`focus-visible:ring-2`), full keyboard navigation, `prefers-reduced-motion` disabling transitions.
+6. **Layout & Navigation:** Clean vertical left sidebar navigation with refined icons, friendly labels, and active-item indicator pill. Integrated custom title bar area with Windows 11 style controls.
+7. **Micro-Interactions & Modals:**
+   - Smooth 150–200ms transitions.
+   - Clean skeleton loaders instead of crude spinners.
+   - Actionable confirmation dialogs for destructive actions (kill, clean, hosts) displaying clear summaries and calm danger highlights.
 
 ---
 

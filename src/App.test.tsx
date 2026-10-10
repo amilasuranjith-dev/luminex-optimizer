@@ -1,25 +1,81 @@
-import { describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import App from "./App";
 import { useThemeStore } from "./store/themeStore";
 
+let prefersDark = false;
+const mediaListeners = new Set<(event: MediaQueryListEvent) => void>();
+
+const installMatchMedia = () => {
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("prefers-color-scheme") ? prefersDark : false,
+      media: query,
+      onchange: null,
+      addEventListener: (_event: "change", listener: (event: MediaQueryListEvent) => void) => {
+        mediaListeners.add(listener);
+      },
+      removeEventListener: (_event: "change", listener: (event: MediaQueryListEvent) => void) => {
+        mediaListeners.delete(listener);
+      },
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+};
+
+const emitSystemThemeChange = (matches: boolean) => {
+  prefersDark = matches;
+  mediaListeners.forEach((listener) =>
+    listener({ matches, media: "(prefers-color-scheme: dark)" } as MediaQueryListEvent)
+  );
+};
+
+beforeEach(() => {
+  prefersDark = false;
+  mediaListeners.clear();
+  installMatchMedia();
+  useThemeStore.getState().setTheme("system");
+});
+
 describe("Luminex App Shell (S00)", () => {
   it("renders the header and navigation tabs", () => {
     render(<App />);
-    expect(screen.getByRole("heading", { name: /LUMINEX/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Luminex Optimizer/i })).toBeInTheDocument();
     expect(screen.getByText(/Overview/i)).toBeInTheDocument();
     expect(screen.getByText(/Settings/i)).toBeInTheDocument();
   });
 
-  it("toggles between Luminex Emerald and Orange themes", () => {
+  it("cycles between system, light, and dark themes from the title bar", () => {
     render(<App />);
     const themeBtn = screen.getByRole("button", { name: /toggle theme/i });
     expect(themeBtn).toBeInTheDocument();
 
-    const initialTheme = useThemeStore.getState().theme;
+    expect(useThemeStore.getState().theme).toBe("system");
     fireEvent.click(themeBtn);
-    const newTheme = useThemeStore.getState().theme;
-    expect(newTheme).not.toBe(initialTheme);
+    expect(useThemeStore.getState().theme).toBe("light");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    fireEvent.click(themeBtn);
+    expect(useThemeStore.getState().theme).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("follows system color scheme changes when theme mode is System", () => {
+    render(<App />);
+    expect(useThemeStore.getState().resolvedTheme).toBe("light");
+    emitSystemThemeChange(true);
+    expect(useThemeStore.getState().resolvedTheme).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("ignores system color scheme changes when a manual theme is selected", () => {
+    render(<App />);
+    useThemeStore.getState().setTheme("light");
+    emitSystemThemeChange(true);
+    expect(useThemeStore.getState().theme).toBe("light");
+    expect(useThemeStore.getState().resolvedTheme).toBe("light");
   });
 
   it("navigates to settings view when clicking settings tab", () => {

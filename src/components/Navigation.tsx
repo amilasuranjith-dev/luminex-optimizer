@@ -28,7 +28,11 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
   ];
 
   return (
-    <nav className="flex space-x-1 px-6 pt-3 border-b border-luminex-border bg-luminex-surface/40">
+    <aside className="w-64 shrink-0 border-r border-luminex-border bg-luminex-surface/90 backdrop-blur-xl flex flex-col">
+      <div className="h-16 px-5 flex items-center border-b border-luminex-border">
+        <div className="text-sm font-semibold text-luminex-text">Workspace</div>
+      </div>
+      <nav className="flex-1 p-3 space-y-1" aria-label="Primary">
       {tabs.map((tab) => {
         const Icon = tab.icon;
         const isActive = activeTab === tab.id;
@@ -38,24 +42,34 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
             key={tab.id}
             onClick={() => tab.enabled && onTabChange(tab.id)}
             disabled={!tab.enabled}
-            className={`flex items-center space-x-2 px-4 py-2.5 text-xs font-mono border-b-2 transition-all ${
+            className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
               isActive
-                ? "border-luminex-accent text-luminex-accent bg-luminex-accentDim/30"
+                ? "text-luminex-text bg-luminex-accentDim shadow-sm"
                 : tab.enabled
-                ? "border-transparent text-luminex-textMuted hover:text-luminex-text hover:border-luminex-border"
-                : "border-transparent text-luminex-textMuted/40 cursor-not-allowed"
+                ? "text-luminex-textMuted hover:text-luminex-text hover:bg-luminex-surfaceRaised"
+                : "text-luminex-textMuted/40 cursor-not-allowed"
             }`}
           >
-            <Icon className="w-4 h-4" />
-            <span>{tab.label}</span>
+            {isActive && (
+              <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-luminex-accent" />
+            )}
+            <Icon className={`w-4 h-4 ${isActive ? "text-luminex-accent" : ""}`} aria-hidden="true" />
+            <span className="truncate">{tab.label}</span>
             {tab.slice && (
-              <span className="text-[10px] px-1 py-0.2 rounded border border-luminex-border/40 text-luminex-textMuted/50">
+              <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-md border border-luminex-border text-luminex-textMuted">
                 {tab.slice}
               </span>
             )}
           </button>
         );
       })}
-    </nav>
+      </nav>
+      <div className="p-4 border-t border-luminex-border text-xs text-luminex-textMuted">
+        <div className="flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-luminex-accent" />
+          <span>Ready</span>
+        </div>
+      </div>
+    </aside>
   );
 };

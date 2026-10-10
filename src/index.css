@@ -3,31 +3,118 @@
 @tailwind utilities;
 
 :root,
-[data-theme="luminex-emerald"] {
-  --color-bg: #070a08;
-  --color-surface: #0e1410;
-  --color-border: rgba(0, 255, 102, 0.18);
-  --color-accent: #00ff66;
-  --color-accent-dim: rgba(0, 255, 102, 0.12);
-  --color-text: #e5ffe9;
-  --color-text-muted: #6b8f72;
+[data-theme="light"] {
+  color-scheme: light;
+  --color-bg: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-raised: #f1f5f9;
+  --color-border: rgba(15, 23, 42, 0.12);
+  --color-accent: #047857;
+  --color-accent-strong: #10b981;
+  --color-accent-dim: rgba(16, 185, 129, 0.13);
+  --color-warning: #c2410c;
+  --color-warning-dim: rgba(249, 115, 22, 0.14);
+  --color-danger: #dc2626;
+  --color-text: #0f172a;
+  --color-text-muted: #475569;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06), 0 16px 32px rgba(15, 23, 42, 0.08);
+  --shadow-soft: 0 8px 24px rgba(15, 23, 42, 0.08);
 }
 
-[data-theme="luminex-orange"] {
-  --color-bg: #0a0807;
-  --color-surface: #140f0d;
-  --color-border: rgba(255, 107, 0, 0.18);
-  --color-accent: #ff6b00;
-  --color-accent-dim: rgba(255, 107, 0, 0.12);
-  --color-text: #ffefe5;
-  --color-text-muted: #8f7264;
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #0b0f19;
+  --color-surface: #111827;
+  --color-surface-raised: #182033;
+  --color-border: rgba(226, 232, 240, 0.12);
+  --color-accent: #34d399;
+  --color-accent-strong: #10b981;
+  --color-accent-dim: rgba(16, 185, 129, 0.16);
+  --color-warning: #fb923c;
+  --color-warning-dim: rgba(249, 115, 22, 0.16);
+  --color-danger: #f87171;
+  --color-text: #f8fafc;
+  --color-text-muted: #cbd5e1;
+  --shadow-card: 0 1px 1px rgba(0, 0, 0, 0.2), 0 18px 40px rgba(0, 0, 0, 0.24);
+  --shadow-soft: 0 10px 28px rgba(0, 0, 0, 0.22);
 }
 
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   background-color: var(--color-bg);
   color: var(--color-text);
   overflow-x: hidden;
   user-select: none;
+}
+
+:root {
+  --luminex-accent: var(--color-accent);
+  --luminex-neonOrange: var(--color-warning);
+  --luminex-primary: var(--color-accent);
+}
+
+* {
+  scrollbar-color: var(--color-border) transparent;
+}
+
+button,
+input,
+select,
+textarea,
+a {
+  transition-duration: 180ms;
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.app-card {
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  box-shadow: var(--shadow-card);
+}
+
+.numeric {
+  font-family: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-border) 42%, transparent),
+    color-mix(in srgb, var(--color-border) 20%, transparent),
+    color-mix(in srgb, var(--color-border) 42%, transparent)
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1800ms ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
+  }
 }
