@@ -5,6 +5,12 @@
     clippy::indexing_slicing
 )]
 
+pub mod telemetry;
+pub use telemetry::{
+    CpuMemoryMetrics, FakeTelemetryProbe, GpuMetrics, TelemetryProbe, TelemetrySnapshot,
+    ThermalMetrics, WindowsTelemetryProbe,
+};
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 use thiserror::Error;
 

@@ -33,6 +33,7 @@ impl Default for AppSettings {
     }
 }
 
+#[derive(Clone)]
 pub struct SettingsRepository {
     db: AppDb,
 }

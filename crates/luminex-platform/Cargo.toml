@@ -11,6 +11,15 @@ windows = { workspace = true, features = [
     "Win32_System_ProcessStatus",
     "Win32_Security",
     "Win32_Storage_FileSystem",
+    "Win32_System_Performance",
+    "Win32_System_LibraryLoader",
 ] }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+serde = { workspace = true }
+ts-rs = { workspace = true }
+async-trait = { workspace = true }
+sysinfo = { workspace = true }
+tokio = { workspace = true }
+parking_lot = { workspace = true }
+nvml-wrapper = "0.13.0"

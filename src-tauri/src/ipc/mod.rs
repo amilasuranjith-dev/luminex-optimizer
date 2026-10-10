@@ -51,3 +51,26 @@ pub fn get_memory_baseline() -> Result<usize, IpcError> {
         retryable: false,
     })
 }
+
+#[tauri::command]
+pub fn get_telemetry_snapshot(
+    state: State<'_, AppState>,
+) -> Result<Option<luminex_platform::TelemetrySnapshot>, IpcError> {
+    Ok(state.telemetry_module.get_snapshot())
+}
+
+#[tauri::command]
+pub fn get_telemetry_history(
+    state: State<'_, AppState>,
+) -> Result<Vec<luminex_platform::TelemetrySnapshot>, IpcError> {
+    Ok(state.telemetry_module.get_history())
+}
+
+#[tauri::command]
+pub fn set_telemetry_visibility(
+    visible: bool,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    state.telemetry_module.set_visibility(visible);
+    Ok(())
+}

@@ -16,3 +16,4 @@ Thumbs.db
 /architecture.md
 /verify.ps1
 /.agent/
+crates/src/
