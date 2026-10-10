@@ -1,0 +1,33 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+[data-theme="luminex-emerald"] {
+  --color-bg: #070a08;
+  --color-surface: #0e1410;
+  --color-border: rgba(0, 255, 102, 0.18);
+  --color-accent: #00ff66;
+  --color-accent-dim: rgba(0, 255, 102, 0.12);
+  --color-text: #e5ffe9;
+  --color-text-muted: #6b8f72;
+}
+
+[data-theme="luminex-orange"] {
+  --color-bg: #0a0807;
+  --color-surface: #140f0d;
+  --color-border: rgba(255, 107, 0, 0.18);
+  --color-accent: #ff6b00;
+  --color-accent-dim: rgba(255, 107, 0, 0.12);
+  --color-text: #ffefe5;
+  --color-text-muted: #8f7264;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  overflow-x: hidden;
+  user-select: none;
+}

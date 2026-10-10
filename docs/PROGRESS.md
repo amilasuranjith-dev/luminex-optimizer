@@ -1,0 +1,35 @@
+# Luminex Optimizer — Project Progress & Slice Tracking
+
+Last Updated: 2026-10-10
+
+---
+
+## 1. Vertical Slice Status Table
+
+| Slice | Name | Scope & Summary | Status | Verified Date | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **S00** | **Foundation** | Workspace, lints, verify gate, error types, settings DB, supervisor, tray destroy-window, theme shell, baseline spike | **VERIFIED** | 2026-10-10 | Gate exit 0, Rust 24.5MB baseline, ADR 0002 ts-rs |
+| **S01** | **Telemetry** | CPU/RAM live gauges (S01a), GPU via PDH + NVML (S01b), temperatures with honest labelling (S01c) | **IN_PROGRESS** | — | Starting Slice S01 |
+| **S02** | **Network Radar** | Adapter classifier, physical vs tunnel de-duplication, SQLite daily usage logging | **BLOCKED** | — | Awaiting S01 |
+| **S03** | **Port Hunter** | TCP/UDP socket table, process details resolution, kill ladder, protected deny-list | **BLOCKED** | — | Awaiting S02 |
+| **S04** | **Cleaner** | Dev Shield allowlist/deny-list pipeline, junk scanning, preview/execute stored plan, audit log | **BLOCKED** | — | Awaiting S03 |
+| **S05** | **Dev Toolkit** | node_modules sweeper, PATH doctor, hosts switcher, build compile throttle monitor | **BLOCKED** | — | Awaiting S04 |
+| **S06** | **Analytics** | SQLite historical analytics, retention pruning, bandwidth trends | **BLOCKED** | — | Awaiting S05 |
+| **S07** | **Hardening & Release** | Capabilities audit, CSP, code signing, installer packaging, 8-hour soak test | **BLOCKED** | — | Awaiting S06 |
+| **S08** | **Partition (Gated)** | S08.0 Feasibility ADR spike → Tier 0 Read-Only Layout Analysis → Tier 1 Adjacent unallocated space resize | **GATED** | — | Feasibility ADR required before code |
+
+---
+
+## 2. Parking Lot (Ideas & Enhancements)
+
+* [ ] **Docker Engine Direct Probe:** In S04, connect directly via Windows Named Pipe (`//./pipe/docker_engine`) instead of CLI invocation for faster volume stats if Docker is running.
+* [ ] **Custom Process Groups:** In S03, allow grouping related processes (e.g. all Flutter and Dart processes) into a single logical tree card.
+* [ ] **Quick Profile Presets:** In S00/Settings, introduce presets like "Maximum Power Dev" (polling every 1s) vs "Minimal Silent Mode" (polling every 10s).
+* [ ] **WSL2 VHDX Compaction Guide:** In S04, offer a guided step-by-step trigger for `wsl --shutdown` and `diskpart` compact for WSL disks.
+
+---
+
+## 3. Open Questions & Technical Spikes
+
+1. **WebView2 Dynamic Window Recreation Latency:** Measure exact paint time when recreating the WebView2 window from tray mode on Windows 10/11 machines to ensure it meets the $<1.5\text{ s}$ target under cold conditions.
+2. **`cargo-deny` Pre-installation:** Completed. `cargo-deny v0.20` installed and full gate passed.

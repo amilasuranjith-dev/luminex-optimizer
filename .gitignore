@@ -1,0 +1,13 @@
+# Build outputs
+target/
+dist/
+node_modules/
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+*.log
+
+# App data
+*.corrupt*
+.luminex_data/

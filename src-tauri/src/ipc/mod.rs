@@ -1,0 +1,53 @@
+use crate::core::error::IpcError;
+use crate::core::module::ModuleHealth;
+use crate::core::settings::AppSettings;
+use crate::AppState;
+use luminex_platform::{SystemProbe, WindowsSystemProbe};
+use tauri::State;
+
+#[tauri::command]
+pub fn get_settings(state: State<AppState>) -> Result<AppSettings, IpcError> {
+    state.settings.load().map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn update_setting(
+    key: String,
+    value: String,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    state
+        .settings
+        .update(&key, &value)
+        .map_err(IpcError::from)?;
+    let new_settings = state.settings.load().map_err(IpcError::from)?;
+    state
+        .supervisor
+        .sync_with_settings(&new_settings)
+        .await
+        .map_err(IpcError::from)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_modules_health(
+    state: State<'_, AppState>,
+) -> Result<Vec<(String, ModuleHealth)>, IpcError> {
+    Ok(state.supervisor.get_all_health().await)
+}
+
+#[tauri::command]
+pub fn trigger_fault_injection(state: State<AppState>) -> Result<(), IpcError> {
+    state.dummy_module.trigger_fault();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_memory_baseline() -> Result<usize, IpcError> {
+    let probe = WindowsSystemProbe::new();
+    probe.current_process_memory().map_err(|e| IpcError {
+        code: "PLATFORM_ERROR".to_string(),
+        message: e.to_string(),
+        retryable: false,
+    })
+}
