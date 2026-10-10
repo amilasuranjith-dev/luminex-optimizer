@@ -349,3 +349,45 @@ pub async fn export_analytics(
         .await
         .map_err(IpcError::from)
 }
+
+#[tauri::command]
+pub async fn get_disk_layouts(
+    state: State<'_, AppState>,
+) -> Result<Vec<luminex_platform::DiskLayout>, IpcError> {
+    state
+        .partition_module
+        .get_disk_layouts()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn get_preflight_report(
+    state: State<'_, AppState>,
+) -> Result<luminex_platform::PartitionPreflightReport, IpcError> {
+    state
+        .partition_module
+        .get_preflight_report()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn simulate_transfer_feasibility(
+    disk_index: u32,
+    source_partition: Option<String>,
+    target_partition: String,
+    requested_bytes: u64,
+    state: State<'_, AppState>,
+) -> Result<luminex_platform::FeasibilityDryRunResult, IpcError> {
+    state
+        .partition_module
+        .simulate_transfer(
+            disk_index,
+            source_partition,
+            target_partition,
+            requested_bytes,
+        )
+        .await
+        .map_err(IpcError::from)
+}

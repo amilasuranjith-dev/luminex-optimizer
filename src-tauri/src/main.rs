@@ -18,6 +18,7 @@ use crate::modules::cleaner::CleanerModule;
 use crate::modules::dev_toolkit::DevToolkitModule;
 use crate::modules::dummy_test::DummyTestModule;
 use crate::modules::network_radar::NetworkRadarModule;
+use crate::modules::partition::PartitionModule;
 use crate::modules::port_hunter::PortHunterModule;
 use crate::modules::telemetry::TelemetryModule;
 use crate::storage::db::AppDb;
@@ -37,6 +38,7 @@ pub struct AppState {
     pub cleaner_module: Arc<CleanerModule>,
     pub dev_toolkit_module: Arc<DevToolkitModule>,
     pub analytics_module: Arc<AnalyticsModule>,
+    pub partition_module: Arc<PartitionModule>,
 }
 
 fn create_or_show_window(app: &tauri::AppHandle) {
@@ -87,6 +89,7 @@ fn main() {
         Arc::new(db.clone()),
         telemetry_module.clone(),
     ));
+    let partition_module = Arc::new(PartitionModule::new());
 
     let state = AppState {
         db,
@@ -99,6 +102,7 @@ fn main() {
         cleaner_module,
         dev_toolkit_module,
         analytics_module,
+        partition_module,
     };
 
     let builder = tauri::Builder::default()
@@ -161,6 +165,7 @@ fn main() {
             let cleaner = app_state.cleaner_module.clone();
             let dev_toolkit = app_state.dev_toolkit_module.clone();
             let analytics = app_state.analytics_module.clone();
+            let partition = app_state.partition_module.clone();
             let settings_clone = app_state.settings.clone();
 
             tauri::async_runtime::spawn(async move {
@@ -180,6 +185,9 @@ fn main() {
                     .await;
                 supervisor
                     .register(Box::new(AnalyticsAdapter(analytics)))
+                    .await;
+                supervisor
+                    .register(Box::new(PartitionAdapter(partition)))
                     .await;
                 if let Ok(settings) = settings_clone.load() {
                     let _ = supervisor.sync_with_settings(&settings).await;
@@ -239,6 +247,9 @@ fn main() {
             ipc::get_system_trends,
             ipc::prune_analytics,
             ipc::export_analytics,
+            ipc::get_disk_layouts,
+            ipc::get_preflight_report,
+            ipc::simulate_transfer_feasibility,
         ]);
 
     builder
@@ -415,6 +426,31 @@ impl crate::core::module::LuminexModule for AnalyticsAdapter {
     }
     fn setting_key(&self) -> &'static str {
         "enable_analytics"
+    }
+    async fn start(
+        &self,
+        ctx: crate::core::module::ModuleContext,
+    ) -> crate::core::error::AppResult<()> {
+        self.0.start(ctx).await
+    }
+    async fn stop(&self) -> crate::core::error::AppResult<()> {
+        self.0.stop().await
+    }
+    fn health(&self) -> crate::core::module::ModuleHealth {
+        self.0.health()
+    }
+}
+
+// Adapter wrapper for partition module
+struct PartitionAdapter(Arc<PartitionModule>);
+
+#[async_trait::async_trait]
+impl crate::core::module::LuminexModule for PartitionAdapter {
+    fn id(&self) -> &'static str {
+        "partitioner"
+    }
+    fn setting_key(&self) -> &'static str {
+        "enable_partitioner"
     }
     async fn start(
         &self,

@@ -9,6 +9,7 @@ pub mod analytics;
 pub mod cleaner;
 pub mod dev_toolkit;
 pub mod network;
+pub mod partition;
 pub mod process;
 pub mod telemetry;
 pub use analytics::{
@@ -29,6 +30,11 @@ pub use dev_toolkit::{
 pub use network::{
     classify_adapter, AdapterClass, FakeNetworkProbe, NetworkProbe, RawAdapterSample,
     WindowsNetworkProbe,
+};
+pub use partition::{
+    calculate_unallocated_gaps, evaluate_transfer_feasibility, DiskLayout, FakePartitionProvider,
+    FeasibilityDryRunResult, PartitionGap, PartitionInfo, PartitionPreflightReport,
+    PartitionProvider, WindowsPartitionProvider,
 };
 pub use process::{
     check_protected_process, FakeProcessProbe, KillExecutionResult, KillPreviewResponse,

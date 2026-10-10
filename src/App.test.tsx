@@ -152,4 +152,26 @@ describe("Analytics & Intelligence Studio (S06)", () => {
   });
 });
 
+describe("Partition Engine Tier 0 Diagnostic (S08)", () => {
+  it("navigates to Partition tab, displays preflight checklist, disk bar, and runs dry-run simulation", async () => {
+    render(<App />);
+    const partitionTab = screen.getByRole("button", { name: /partition/i });
+    fireEvent.click(partitionTab);
+
+    expect(await screen.findByText(/TIER 0 READ-ONLY PARTITION DIAGNOSTIC/i)).toBeInTheDocument();
+    expect(screen.getByText(/SYSTEM PREFLIGHT DIAGNOSTICS/i)).toBeInTheDocument();
+    expect(screen.getByText(/POWER SOURCE/i)).toBeInTheDocument();
+    expect(screen.getByText(/NTFS VOLUME HEALTH/i)).toBeInTheDocument();
+    expect(screen.getByText(/Samsung 980 PRO/i)).toBeInTheDocument();
+
+    // Trigger simulation
+    const simBtn = screen.getByRole("button", { name: /evaluate transfer feasibility/i });
+    fireEvent.click(simBtn);
+
+    expect(await screen.findByText(/NON-CONTIGUOUS BLOCKS/i)).toBeInTheDocument();
+    expect(screen.getByText(/CRITICAL RISK/i)).toBeInTheDocument();
+    expect(screen.getByText(/Intervening Partitions Blocking Contiguous Extension/i)).toBeInTheDocument();
+  });
+});
+
 
