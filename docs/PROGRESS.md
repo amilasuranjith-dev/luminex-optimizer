@@ -9,8 +9,8 @@ Last Updated: 2026-10-10
 | Slice | Name | Scope & Summary | Status | Verified Date | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **S00** | **Foundation** | Workspace, lints, verify gate, error types, settings DB, supervisor, tray destroy-window, theme shell, baseline spike | **VERIFIED** | 2026-10-10 | Gate exit 0, Rust 24.5MB baseline, ADR 0002 ts-rs |
-| **S01** | **Telemetry** | CPU/RAM live gauges (S01a), GPU via PDH + NVML (S01b), temperatures with honest labelling (S01c) | **IN_PROGRESS** | — | Starting Slice S01 |
-| **S02** | **Network Radar** | Adapter classifier, physical vs tunnel de-duplication, SQLite daily usage logging | **BLOCKED** | — | Awaiting S01 |
+| **S01** | **Telemetry** | CPU/RAM live gauges (S01a), GPU via PDH + NVML (S01b), temperatures with honest labelling (S01c) | **VERIFIED** | 2026-10-10 | Gate exit 0, 60s sparklines, kill-switch 0% CPU, NVML fallback |
+| **S02** | **Network Radar** | Adapter classifier, physical vs tunnel de-duplication, SQLite daily usage logging | **IN_PROGRESS** | — | Starting Slice S02 |
 | **S03** | **Port Hunter** | TCP/UDP socket table, process details resolution, kill ladder, protected deny-list | **BLOCKED** | — | Awaiting S02 |
 | **S04** | **Cleaner** | Dev Shield allowlist/deny-list pipeline, junk scanning, preview/execute stored plan, audit log | **BLOCKED** | — | Awaiting S03 |
 | **S05** | **Dev Toolkit** | node_modules sweeper, PATH doctor, hosts switcher, build compile throttle monitor | **BLOCKED** | — | Awaiting S04 |

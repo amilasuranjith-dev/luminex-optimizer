@@ -14,6 +14,7 @@ mod storage;
 use crate::core::settings::SettingsRepository;
 use crate::core::supervisor::ModuleSupervisor;
 use crate::modules::dummy_test::DummyTestModule;
+use crate::modules::telemetry::TelemetryModule;
 use crate::storage::db::AppDb;
 use std::sync::Arc;
 use tauri::menu::{Menu, MenuItem};
@@ -25,6 +26,7 @@ pub struct AppState {
     pub settings: SettingsRepository,
     pub supervisor: ModuleSupervisor,
     pub dummy_module: Arc<DummyTestModule>,
+    pub telemetry_module: Arc<TelemetryModule>,
 }
 
 fn create_or_show_window(app: &tauri::AppHandle) {
@@ -66,12 +68,14 @@ fn main() {
     let settings = SettingsRepository::new(db.clone());
     let supervisor = ModuleSupervisor::new(db.clone());
     let dummy_module = Arc::new(DummyTestModule::new());
+    let telemetry_module = Arc::new(TelemetryModule::new());
 
     let state = AppState {
         db,
         settings,
         supervisor,
         dummy_module,
+        telemetry_module,
     };
 
     let builder = tauri::Builder::default()
@@ -124,22 +128,36 @@ fn main() {
                 })
                 .build(app);
 
-            // Register dummy module in supervisor
+            // Register modules in supervisor
             let app_state = app.state::<AppState>();
             let supervisor = app_state.supervisor.clone();
             let dummy = app_state.dummy_module.clone();
+            let telemetry = app_state.telemetry_module.clone();
+            let settings_clone = app_state.settings.clone();
 
             tauri::async_runtime::spawn(async move {
                 supervisor.register(Box::new(DummyTestAdapter(dummy))).await;
+                supervisor.register(Box::new(TelemetryAdapter(telemetry))).await;
+                if let Ok(settings) = settings_clone.load() {
+                    let _ = supervisor.sync_with_settings(&settings).await;
+                }
             });
 
-            // Listen to window close request to destroy window instead of hiding
+            // Listen to window events: destroy on close, throttle telemetry when unfocused
+            let tel_for_win = app_state.telemetry_module.clone();
             if let Some(window) = app.get_webview_window("main") {
                 let win_clone = window.clone();
                 window.on_window_event(move |event| {
-                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        let _ = win_clone.destroy();
+                    match event {
+                        tauri::WindowEvent::CloseRequested { api, .. } => {
+                            api.prevent_close();
+                            tel_for_win.set_visibility(false);
+                            let _ = win_clone.destroy();
+                        }
+                        tauri::WindowEvent::Focused(focused) => {
+                            tel_for_win.set_visibility(*focused);
+                        }
+                        _ => {}
                     }
                 });
             }
@@ -152,6 +170,9 @@ fn main() {
             ipc::get_modules_health,
             ipc::trigger_fault_injection,
             ipc::get_memory_baseline,
+            ipc::get_telemetry_snapshot,
+            ipc::get_telemetry_history,
+            ipc::set_telemetry_visibility,
         ]);
 
     builder
@@ -178,6 +199,31 @@ impl crate::core::module::LuminexModule for DummyTestAdapter {
     }
     fn setting_key(&self) -> &'static str {
         "enable_dummy_test"
+    }
+    async fn start(
+        &self,
+        ctx: crate::core::module::ModuleContext,
+    ) -> crate::core::error::AppResult<()> {
+        self.0.start(ctx).await
+    }
+    async fn stop(&self) -> crate::core::error::AppResult<()> {
+        self.0.stop().await
+    }
+    fn health(&self) -> crate::core::module::ModuleHealth {
+        self.0.health()
+    }
+}
+
+// Adapter wrapper for telemetry module
+struct TelemetryAdapter(Arc<TelemetryModule>);
+
+#[async_trait::async_trait]
+impl crate::core::module::LuminexModule for TelemetryAdapter {
+    fn id(&self) -> &'static str {
+        "telemetry"
+    }
+    fn setting_key(&self) -> &'static str {
+        "enable_telemetry"
     }
     async fn start(
         &self,

@@ -29,3 +29,13 @@ describe("Luminex App Shell (S00)", () => {
     expect(screen.getByText(/SYSTEM CONFIGURATION/i)).toBeInTheDocument();
   });
 });
+
+describe("Hardware Telemetry (S01)", () => {
+  it("renders live CPU, RAM, and GPU telemetry gauges", async () => {
+    render(<App />);
+    expect(await screen.findByText(/CPU UTILIZATION/i)).toBeInTheDocument();
+    expect(screen.getByText(/SYSTEM RAM USAGE/i)).toBeInTheDocument();
+    expect(screen.getByText(/GPU 3D ENGINE/i)).toBeInTheDocument();
+    expect(screen.getByText(/HARDWARE THERMAL SENSORS/i)).toBeInTheDocument();
+  });
+});
