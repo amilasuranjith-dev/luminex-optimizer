@@ -50,3 +50,31 @@ describe("Network Radar (S02)", () => {
     expect(screen.getByText(/DE-DUPLICATION ACTIVE/i)).toBeInTheDocument();
   });
 });
+
+describe("Zombie Port & Process Hunter (S03)", () => {
+  it("navigates to Port Hunter, lists sockets, and opens kill preview modal", async () => {
+    render(<App />);
+    const portsTab = screen.getByRole("button", { name: /port hunter/i });
+    fireEvent.click(portsTab);
+
+    // Verify header and socket table
+    expect(await screen.findByText(/ZOMBIE PORT & PROCESS HUNTER/i)).toBeInTheDocument();
+    expect(screen.getByText(/:3000/i)).toBeInTheDocument();
+    expect(screen.getByText(/node.exe/i)).toBeInTheDocument();
+
+    // Click KILL on node.exe
+    const killButtons = screen.getAllByRole("button", { name: /kill/i });
+    expect(killButtons.length).toBeGreaterThan(0);
+    fireEvent.click(killButtons[0]);
+
+    // Verify termination ladder modal
+    expect(await screen.findByText(/PROCESS TERMINATION LADDER/i)).toBeInTheDocument();
+    expect(screen.getByText(/COMMAND LINE \(SECRETS REDACTED\):/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /confirm termination/i })).toBeInTheDocument();
+
+    // Cancel modal
+    const cancelBtn = screen.getByRole("button", { name: /cancel/i });
+    fireEvent.click(cancelBtn);
+    expect(screen.queryByText(/PROCESS TERMINATION LADDER/i)).not.toBeInTheDocument();
+  });
+});

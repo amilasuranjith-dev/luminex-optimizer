@@ -15,6 +15,7 @@ use crate::core::settings::SettingsRepository;
 use crate::core::supervisor::ModuleSupervisor;
 use crate::modules::dummy_test::DummyTestModule;
 use crate::modules::network_radar::NetworkRadarModule;
+use crate::modules::port_hunter::PortHunterModule;
 use crate::modules::telemetry::TelemetryModule;
 use crate::storage::db::AppDb;
 use std::sync::Arc;
@@ -29,6 +30,7 @@ pub struct AppState {
     pub dummy_module: Arc<DummyTestModule>,
     pub telemetry_module: Arc<TelemetryModule>,
     pub network_module: Arc<NetworkRadarModule>,
+    pub port_hunter_module: Arc<PortHunterModule>,
 }
 
 fn create_or_show_window(app: &tauri::AppHandle) {
@@ -72,6 +74,7 @@ fn main() {
     let dummy_module = Arc::new(DummyTestModule::new());
     let telemetry_module = Arc::new(TelemetryModule::new());
     let network_module = Arc::new(NetworkRadarModule::new());
+    let port_hunter_module = Arc::new(PortHunterModule::new());
 
     let state = AppState {
         db,
@@ -80,6 +83,7 @@ fn main() {
         dummy_module,
         telemetry_module,
         network_module,
+        port_hunter_module,
     };
 
     let builder = tauri::Builder::default()
@@ -138,6 +142,7 @@ fn main() {
             let dummy = app_state.dummy_module.clone();
             let telemetry = app_state.telemetry_module.clone();
             let network = app_state.network_module.clone();
+            let port_hunter = app_state.port_hunter_module.clone();
             let settings_clone = app_state.settings.clone();
 
             tauri::async_runtime::spawn(async move {
@@ -147,6 +152,9 @@ fn main() {
                     .await;
                 supervisor
                     .register(Box::new(NetworkRadarAdapter(network)))
+                    .await;
+                supervisor
+                    .register(Box::new(PortHunterAdapter(port_hunter)))
                     .await;
                 if let Ok(settings) = settings_clone.load() {
                     let _ = supervisor.sync_with_settings(&settings).await;
@@ -185,6 +193,10 @@ fn main() {
             ipc::get_network_history,
             ipc::get_network_adapters,
             ipc::get_daily_network_usage,
+            ipc::get_socket_table,
+            ipc::refresh_socket_table,
+            ipc::preview_kill_process,
+            ipc::execute_kill_process,
         ]);
 
     builder
@@ -261,6 +273,31 @@ impl crate::core::module::LuminexModule for NetworkRadarAdapter {
     }
     fn setting_key(&self) -> &'static str {
         "enable_network_radar"
+    }
+    async fn start(
+        &self,
+        ctx: crate::core::module::ModuleContext,
+    ) -> crate::core::error::AppResult<()> {
+        self.0.start(ctx).await
+    }
+    async fn stop(&self) -> crate::core::error::AppResult<()> {
+        self.0.stop().await
+    }
+    fn health(&self) -> crate::core::module::ModuleHealth {
+        self.0.health()
+    }
+}
+
+// Adapter wrapper for port hunter module
+struct PortHunterAdapter(Arc<PortHunterModule>);
+
+#[async_trait::async_trait]
+impl crate::core::module::LuminexModule for PortHunterAdapter {
+    fn id(&self) -> &'static str {
+        "port_hunter"
+    }
+    fn setting_key(&self) -> &'static str {
+        "enable_port_hunter"
     }
     async fn start(
         &self,
