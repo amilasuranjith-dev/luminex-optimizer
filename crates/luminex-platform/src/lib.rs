@@ -6,12 +6,19 @@
 )]
 
 pub mod cleaner;
+pub mod dev_toolkit;
 pub mod network;
 pub mod process;
 pub mod telemetry;
 pub use cleaner::{
     is_path_protected, CleanCandidate, CleanCategory, CleanExecutionReport, CleanPreviewResponse,
     CleanerAuditEntry, CleanerProbe, FakeCleanerProbe, RiskLevel, WindowsCleanerProbe,
+};
+pub use dev_toolkit::{
+    compute_cleaned_path, expand_env_vars, find_shadowed_binaries, parse_hosts_file,
+    parse_path_string, render_hosts_file, BuildThrottleStatus, DevToolkitProbe,
+    FakeDevToolkitProbe, HostsProfile, HostsRule, NodeModulesCandidate, PathDoctorReport,
+    PathEntry, ShadowedBinary, WindowsDevToolkitProbe,
 };
 pub use network::{
     classify_adapter, AdapterClass, FakeNetworkProbe, NetworkProbe, RawAdapterSample,

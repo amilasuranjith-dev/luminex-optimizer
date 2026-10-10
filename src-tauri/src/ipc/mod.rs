@@ -184,3 +184,95 @@ pub fn get_cleaner_audit_history(
         .get_audit_history(limit)
         .map_err(IpcError::from)
 }
+
+#[tauri::command]
+pub async fn diagnose_path(
+    state: State<'_, AppState>,
+) -> Result<luminex_platform::PathDoctorReport, IpcError> {
+    state
+        .dev_toolkit_module
+        .diagnose_path()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn apply_path_clean(
+    proposed_path: String,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    state
+        .dev_toolkit_module
+        .apply_path_clean(&proposed_path)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn rollback_path(state: State<'_, AppState>) -> Result<String, IpcError> {
+    state
+        .dev_toolkit_module
+        .rollback_path()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn get_hosts_profiles(
+    state: State<'_, AppState>,
+) -> Result<Vec<luminex_platform::HostsProfile>, IpcError> {
+    state
+        .dev_toolkit_module
+        .get_hosts_profiles()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn save_hosts_profiles(
+    profiles: Vec<luminex_platform::HostsProfile>,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    state
+        .dev_toolkit_module
+        .save_hosts_profiles(profiles)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn scan_node_modules(
+    search_roots: Vec<String>,
+    staleness_days: u32,
+    state: State<'_, AppState>,
+) -> Result<Vec<luminex_platform::NodeModulesCandidate>, IpcError> {
+    state
+        .dev_toolkit_module
+        .scan_node_modules(search_roots, staleness_days)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn clean_node_modules(
+    paths: Vec<String>,
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<luminex_platform::CleanExecutionReport, IpcError> {
+    state
+        .dev_toolkit_module
+        .clean_node_modules(paths, dry_run)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn get_build_throttle_status(
+    state: State<'_, AppState>,
+) -> Result<luminex_platform::BuildThrottleStatus, IpcError> {
+    state
+        .dev_toolkit_module
+        .get_build_throttle_status()
+        .await
+        .map_err(IpcError::from)
+}

@@ -107,3 +107,34 @@ describe("System Cleaner & Developer Shield (S04)", () => {
   });
 });
 
+describe("Developer Toolkit Studio (S05)", () => {
+  it("navigates to Dev Tools, switches sub-tabs, and interacts with PATH Doctor and Hosts Switcher", async () => {
+    render(<App />);
+    const devToolsTab = screen.getByRole("button", { name: /dev tools/i });
+    fireEvent.click(devToolsTab);
+
+    // Verify studio header and node_modules sub-view
+    expect(await screen.findByText(/Developer Toolkit Studio/i)).toBeInTheDocument();
+    expect(screen.getByText(/AwesomeWebApp/i)).toBeInTheDocument();
+
+    // Switch to PATH Doctor sub-tab
+    const pathTab = screen.getByRole("button", { name: /path doctor/i });
+    fireEvent.click(pathTab);
+    expect(await screen.findByText(/User Environment PATH Diagnosis/i)).toBeInTheDocument();
+    expect(screen.getByText(/Total Entries/i)).toBeInTheDocument();
+    expect(screen.getByText(/REG_EXPAND_SZ/i)).toBeInTheDocument();
+
+    // Switch to Hosts Switcher sub-tab
+    const hostsTab = screen.getByRole("button", { name: /hosts switcher/i });
+    fireEvent.click(hostsTab);
+    expect(await screen.findByText(/Atomic Managed Hosts Profiles/i)).toBeInTheDocument();
+    expect(screen.getByText(/Local Dev/i)).toBeInTheDocument();
+
+    // Switch to Build Throttle Guard sub-tab
+    const throttleTab = screen.getByRole("button", { name: /build throttle/i });
+    fireEvent.click(throttleTab);
+    expect(await screen.findByText(/Compiler & Build Throttle Monitor/i)).toBeInTheDocument();
+  });
+});
+
+

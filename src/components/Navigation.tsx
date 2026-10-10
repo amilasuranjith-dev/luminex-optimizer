@@ -7,14 +7,22 @@ interface NavigationProps {
   onTabChange: (tab: TabId) => void;
 }
 
+interface NavTab {
+  id: TabId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  enabled: boolean;
+  slice?: string;
+}
+
 export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }) => {
-  const tabs = [
-    { id: "dashboard" as TabId, label: "Overview", icon: LayoutDashboard, enabled: true },
-    { id: "network" as TabId, label: "Network Radar", icon: Radio, enabled: true },
-    { id: "ports" as TabId, label: "Port Hunter", icon: Cpu, enabled: true },
-    { id: "cleaner" as TabId, label: "Cleaner", icon: Trash2, enabled: true },
-    { id: "devtools" as TabId, label: "Dev Tools", icon: Wrench, enabled: false, slice: "S05" },
-    { id: "settings" as TabId, label: "Settings", icon: Sliders, enabled: true },
+  const tabs: NavTab[] = [
+    { id: "dashboard", label: "Overview", icon: LayoutDashboard, enabled: true },
+    { id: "network", label: "Network Radar", icon: Radio, enabled: true },
+    { id: "ports", label: "Port Hunter", icon: Cpu, enabled: true },
+    { id: "cleaner", label: "Cleaner", icon: Trash2, enabled: true },
+    { id: "devtools", label: "Dev Tools", icon: Wrench, enabled: true },
+    { id: "settings", label: "Settings", icon: Sliders, enabled: true },
   ];
 
   return (

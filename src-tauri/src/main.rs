@@ -14,6 +14,7 @@ mod storage;
 use crate::core::settings::SettingsRepository;
 use crate::core::supervisor::ModuleSupervisor;
 use crate::modules::cleaner::CleanerModule;
+use crate::modules::dev_toolkit::DevToolkitModule;
 use crate::modules::dummy_test::DummyTestModule;
 use crate::modules::network_radar::NetworkRadarModule;
 use crate::modules::port_hunter::PortHunterModule;
@@ -33,6 +34,7 @@ pub struct AppState {
     pub network_module: Arc<NetworkRadarModule>,
     pub port_hunter_module: Arc<PortHunterModule>,
     pub cleaner_module: Arc<CleanerModule>,
+    pub dev_toolkit_module: Arc<DevToolkitModule>,
 }
 
 fn create_or_show_window(app: &tauri::AppHandle) {
@@ -78,6 +80,7 @@ fn main() {
     let network_module = Arc::new(NetworkRadarModule::new());
     let port_hunter_module = Arc::new(PortHunterModule::new());
     let cleaner_module = Arc::new(CleanerModule::new(Arc::new(db.clone())));
+    let dev_toolkit_module = Arc::new(DevToolkitModule::new());
 
     let state = AppState {
         db,
@@ -88,6 +91,7 @@ fn main() {
         network_module,
         port_hunter_module,
         cleaner_module,
+        dev_toolkit_module,
     };
 
     let builder = tauri::Builder::default()
@@ -148,6 +152,7 @@ fn main() {
             let network = app_state.network_module.clone();
             let port_hunter = app_state.port_hunter_module.clone();
             let cleaner = app_state.cleaner_module.clone();
+            let dev_toolkit = app_state.dev_toolkit_module.clone();
             let settings_clone = app_state.settings.clone();
 
             tauri::async_runtime::spawn(async move {
@@ -162,6 +167,9 @@ fn main() {
                     .register(Box::new(PortHunterAdapter(port_hunter)))
                     .await;
                 supervisor.register(Box::new(CleanerAdapter(cleaner))).await;
+                supervisor
+                    .register(Box::new(DevToolkitAdapter(dev_toolkit)))
+                    .await;
                 if let Ok(settings) = settings_clone.load() {
                     let _ = supervisor.sync_with_settings(&settings).await;
                 }
@@ -206,6 +214,14 @@ fn main() {
             ipc::preview_clean_plan,
             ipc::execute_clean_plan,
             ipc::get_cleaner_audit_history,
+            ipc::diagnose_path,
+            ipc::apply_path_clean,
+            ipc::rollback_path,
+            ipc::get_hosts_profiles,
+            ipc::save_hosts_profiles,
+            ipc::scan_node_modules,
+            ipc::clean_node_modules,
+            ipc::get_build_throttle_status,
         ]);
 
     builder
@@ -332,6 +348,31 @@ impl crate::core::module::LuminexModule for CleanerAdapter {
     }
     fn setting_key(&self) -> &'static str {
         "enable_cleaner"
+    }
+    async fn start(
+        &self,
+        ctx: crate::core::module::ModuleContext,
+    ) -> crate::core::error::AppResult<()> {
+        self.0.start(ctx).await
+    }
+    async fn stop(&self) -> crate::core::error::AppResult<()> {
+        self.0.stop().await
+    }
+    fn health(&self) -> crate::core::module::ModuleHealth {
+        self.0.health()
+    }
+}
+
+// Adapter wrapper for dev toolkit module
+struct DevToolkitAdapter(Arc<DevToolkitModule>);
+
+#[async_trait::async_trait]
+impl crate::core::module::LuminexModule for DevToolkitAdapter {
+    fn id(&self) -> &'static str {
+        "dev_toolkit"
+    }
+    fn setting_key(&self) -> &'static str {
+        "enable_dev_toolkit"
     }
     async fn start(
         &self,
