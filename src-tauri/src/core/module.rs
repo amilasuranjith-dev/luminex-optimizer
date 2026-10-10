@@ -5,7 +5,7 @@ use tokio_util::sync::CancellationToken;
 use ts_rs::TS;
 
 #[derive(Serialize, Debug, Clone, PartialEq, Eq, TS)]
-#[ts(export, export_to = "../src/bindings/ModuleHealth.ts")]
+#[ts(export, export_to = "../../src/bindings/ModuleHealth.ts")]
 pub enum ModuleHealth {
     Disabled,
     Starting,

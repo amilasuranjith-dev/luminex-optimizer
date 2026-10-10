@@ -2122,6 +2122,7 @@ dependencies = [
  "nvml-wrapper",
  "parking_lot",
  "serde",
+ "serde_json",
  "sysinfo",
  "thiserror 2.0.21",
  "tokio",

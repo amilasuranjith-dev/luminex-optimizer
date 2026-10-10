@@ -5,11 +5,17 @@
     clippy::indexing_slicing
 )]
 
+pub mod analytics;
 pub mod cleaner;
 pub mod dev_toolkit;
 pub mod network;
 pub mod process;
 pub mod telemetry;
+pub use analytics::{
+    calculate_tunnel_overhead_ratio, format_cleaner_trends_csv, format_export_json,
+    format_network_trends_csv, AnalyticsSummary, CleanerTrendPoint, NetworkTrendPoint, PruneResult,
+    SystemTrendPoint,
+};
 pub use cleaner::{
     is_path_protected, CleanCandidate, CleanCategory, CleanExecutionReport, CleanPreviewResponse,
     CleanerAuditEntry, CleanerProbe, FakeCleanerProbe, RiskLevel, WindowsCleanerProbe,

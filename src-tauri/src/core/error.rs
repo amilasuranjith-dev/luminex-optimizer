@@ -29,7 +29,7 @@ pub enum AppError {
 pub type AppResult<T> = Result<T, AppError>;
 
 #[derive(Serialize, Debug, Clone, TS)]
-#[ts(export, export_to = "../src/bindings/IpcError.ts")]
+#[ts(export, export_to = "../../src/bindings/IpcError.ts")]
 pub struct IpcError {
     pub code: String,
     pub message: String,

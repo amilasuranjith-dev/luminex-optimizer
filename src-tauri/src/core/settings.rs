@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 #[derive(Serialize, Deserialize, Debug, Clone, TS)]
-#[ts(export, export_to = "../src/bindings/AppSettings.ts")]
+#[ts(export, export_to = "../../src/bindings/AppSettings.ts")]
 pub struct AppSettings {
     pub theme: String,
     pub start_in_tray: bool,
@@ -13,6 +13,7 @@ pub struct AppSettings {
     pub enable_port_hunter: bool,
     pub enable_cleaner: bool,
     pub enable_dev_toolkit: bool,
+    pub enable_analytics: bool,
     pub enable_partitioner: bool,
     pub enable_dummy_test: bool,
 }
@@ -27,6 +28,7 @@ impl Default for AppSettings {
             enable_port_hunter: true,
             enable_cleaner: true,
             enable_dev_toolkit: true,
+            enable_analytics: true,
             enable_partitioner: false, // Explicitly gated default OFF
             enable_dummy_test: true,
         }
@@ -69,6 +71,9 @@ impl SettingsRepository {
         if let Ok(Some(val)) = self.db.get_setting("enable_dev_toolkit") {
             settings.enable_dev_toolkit = val == "true";
         }
+        if let Ok(Some(val)) = self.db.get_setting("enable_analytics") {
+            settings.enable_analytics = val == "true";
+        }
         if let Ok(Some(val)) = self.db.get_setting("enable_partitioner") {
             settings.enable_partitioner = val == "true";
         }
@@ -96,6 +101,7 @@ impl SettingsRepository {
             | "enable_port_hunter"
             | "enable_cleaner"
             | "enable_dev_toolkit"
+            | "enable_analytics"
             | "enable_partitioner"
             | "enable_dummy_test" => {
                 if value != "true" && value != "false" {

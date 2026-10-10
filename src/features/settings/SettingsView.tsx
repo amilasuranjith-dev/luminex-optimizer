@@ -83,6 +83,7 @@ export const SettingsView: React.FC = () => {
             { key: "enable_port_hunter", label: "Zombie Port & Process Hunter (S03)", desc: "Active socket table inspection and process killer", val: settings.enable_port_hunter },
             { key: "enable_cleaner", label: "Developer Shield Cleaner (S04)", desc: "Allowlist junk cleaner with SDK protection", val: settings.enable_cleaner },
             { key: "enable_dev_toolkit", label: "Developer Toolkit (S05)", desc: "Node sweeper, PATH doctor, and hosts manager", val: settings.enable_dev_toolkit },
+            { key: "enable_analytics", label: "Analytics & Intelligence (S06)", desc: "Historical rollup logging and database telemetry retention", val: settings.enable_analytics },
             { key: "enable_partitioner", label: "Safe Partition Engine (S08 - Gated)", desc: "Read-only partition layout analysis", val: settings.enable_partitioner },
             { key: "start_in_tray", label: "Start Minimized in System Tray", desc: "Launches without creating initial WebView window", val: settings.start_in_tray },
           ].map((item) => (

@@ -1,6 +1,6 @@
-import { LayoutDashboard, Sliders, Radio, Cpu, Trash2, Wrench } from "lucide-react";
+import { LayoutDashboard, Sliders, Radio, Cpu, Trash2, Wrench, BarChart3 } from "lucide-react";
 
-export type TabId = "dashboard" | "settings" | "telemetry" | "network" | "ports" | "cleaner" | "devtools";
+export type TabId = "dashboard" | "settings" | "telemetry" | "network" | "ports" | "cleaner" | "devtools" | "analytics";
 
 interface NavigationProps {
   activeTab: TabId;
@@ -22,6 +22,7 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
     { id: "ports", label: "Port Hunter", icon: Cpu, enabled: true },
     { id: "cleaner", label: "Cleaner", icon: Trash2, enabled: true },
     { id: "devtools", label: "Dev Tools", icon: Wrench, enabled: true },
+    { id: "analytics", label: "Analytics", icon: BarChart3, enabled: true },
     { id: "settings", label: "Settings", icon: Sliders, enabled: true },
   ];
 

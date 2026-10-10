@@ -23,6 +23,7 @@ windows = { workspace = true, features = [
 thiserror = { workspace = true }
 tracing = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 ts-rs = { workspace = true }
 async-trait = { workspace = true }
 sysinfo = { workspace = true }

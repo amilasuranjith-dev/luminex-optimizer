@@ -137,4 +137,19 @@ describe("Developer Toolkit Studio (S05)", () => {
   });
 });
 
+describe("Analytics & Intelligence Studio (S06)", () => {
+  it("navigates to Analytics and displays metric cards, charts, and prune options", async () => {
+    render(<App />);
+    const analyticsTab = screen.getByRole("button", { name: /analytics/i });
+    fireEvent.click(analyticsTab);
+
+    expect(await screen.findByText(/Analytics & Intelligence Studio/i)).toBeInTheDocument();
+    expect(screen.getByText(/SQLITE RETENTION SAFE/i)).toBeInTheDocument();
+    expect(screen.getByText(/Storage Reclaimed/i)).toBeInTheDocument();
+    expect(screen.getByText(/Physical Wire Traffic/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Tunnel Overhead/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Bandwidth Historical Trajectory/i)).toBeInTheDocument();
+  });
+});
+
 

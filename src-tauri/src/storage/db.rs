@@ -4,6 +4,11 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::thread;
 
+use luminex_platform::{
+    calculate_tunnel_overhead_ratio, format_cleaner_trends_csv, format_export_json,
+    format_network_trends_csv, AnalyticsSummary, CleanerTrendPoint, NetworkTrendPoint, PruneResult,
+    SystemTrendPoint,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
@@ -44,6 +49,19 @@ pub enum DbWriteTask {
         mode: String,
         success: bool,
         respond_to: SyncSender<AppResult<()>>,
+    },
+    RecordTelemetrySample {
+        timestamp_ms: u64,
+        cpu_percent: f32,
+        ram_percent: f32,
+        gpu_percent: f32,
+        respond_to: SyncSender<AppResult<()>>,
+    },
+    PruneAnalytics {
+        network_days: u32,
+        cleaner_days: u32,
+        telemetry_days: u32,
+        respond_to: SyncSender<AppResult<PruneResult>>,
     },
 }
 
@@ -153,6 +171,65 @@ impl AppDb {
                                 ).map(|_| ()).map_err(AppError::from);
                                 let _ = respond_to.send(res);
                             }
+                            DbWriteTask::RecordTelemetrySample {
+                                timestamp_ms,
+                                cpu_percent,
+                                ram_percent,
+                                gpu_percent,
+                                respond_to,
+                            } => {
+                                let res = conn.execute(
+                                    "INSERT INTO telemetry_rollups (timestamp_ms, cpu_percent, ram_percent, gpu_percent)
+                                     VALUES (?1, ?2, ?3, ?4)",
+                                    rusqlite::params![
+                                        timestamp_ms as i64,
+                                        cpu_percent as f64,
+                                        ram_percent as f64,
+                                        gpu_percent as f64,
+                                    ],
+                                ).map(|_| ()).map_err(AppError::from);
+                                let _ = respond_to.send(res);
+                            }
+                            DbWriteTask::PruneAnalytics {
+                                network_days,
+                                cleaner_days,
+                                telemetry_days,
+                                respond_to,
+                            } => {
+                                let res = (|| -> AppResult<PruneResult> {
+                                    let now_ms = std::time::SystemTime::now()
+                                        .duration_since(std::time::UNIX_EPOCH)
+                                        .unwrap_or_default()
+                                        .as_millis() as u64;
+
+                                    let net_clause = format!("-{} days", network_days);
+                                    let net_del = conn.execute(
+                                        "DELETE FROM network_daily_usage WHERE date < date('now', ?1)",
+                                        rusqlite::params![net_clause],
+                                    )? as u64;
+
+                                    let cleaner_cutoff = now_ms.saturating_sub((cleaner_days as u64) * 86_400_000);
+                                    let cleaner_del = conn.execute(
+                                        "DELETE FROM cleaner_audit WHERE timestamp_ms < ?1",
+                                        rusqlite::params![cleaner_cutoff as i64],
+                                    )? as u64;
+
+                                    let telem_cutoff = now_ms.saturating_sub((telemetry_days as u64) * 86_400_000);
+                                    let telem_del = conn.execute(
+                                        "DELETE FROM telemetry_rollups WHERE timestamp_ms < ?1",
+                                        rusqlite::params![telem_cutoff as i64],
+                                    )? as u64;
+
+                                    Ok(PruneResult {
+                                        network_rows_deleted: net_del,
+                                        cleaner_rows_deleted: cleaner_del,
+                                        telemetry_rows_deleted: telem_del,
+                                        db_size_before_bytes: 0,
+                                        db_size_after_bytes: 0,
+                                    })
+                                })();
+                                let _ = respond_to.send(res);
+                            }
                         }
                     }
                 }
@@ -230,6 +307,27 @@ impl AppDb {
             tx.execute("PRAGMA user_version = 3", [])?;
             tx.commit()?;
             user_version = 3;
+        }
+
+        if user_version < 4 {
+            let tx = conn.transaction()?;
+            tx.execute(
+                "CREATE TABLE IF NOT EXISTS telemetry_rollups (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp_ms INTEGER NOT NULL,
+                    cpu_percent REAL NOT NULL,
+                    ram_percent REAL NOT NULL,
+                    gpu_percent REAL NOT NULL
+                )",
+                [],
+            )?;
+            tx.execute(
+                "CREATE INDEX IF NOT EXISTS idx_telemetry_rollups_time ON telemetry_rollups (timestamp_ms)",
+                [],
+            )?;
+            tx.execute("PRAGMA user_version = 4", [])?;
+            tx.commit()?;
+            user_version = 4;
         }
 
         let _ = user_version;
@@ -315,6 +413,81 @@ impl AppDb {
                             if success { 1 } else { 0 },
                         ],
                     ).map(|_| ()).map_err(AppError::from);
+                    let _ = respond_to.send(res);
+                }
+                DbWriteTask::RecordTelemetrySample {
+                    timestamp_ms,
+                    cpu_percent,
+                    ram_percent,
+                    gpu_percent,
+                    respond_to,
+                } => {
+                    let res = conn.execute(
+                        "INSERT INTO telemetry_rollups (timestamp_ms, cpu_percent, ram_percent, gpu_percent)
+                         VALUES (?1, ?2, ?3, ?4)",
+                        rusqlite::params![
+                            timestamp_ms as i64,
+                            cpu_percent as f64,
+                            ram_percent as f64,
+                            gpu_percent as f64,
+                        ],
+                    ).map(|_| ()).map_err(AppError::from);
+                    let _ = respond_to.send(res);
+                }
+                DbWriteTask::PruneAnalytics {
+                    network_days,
+                    cleaner_days,
+                    telemetry_days,
+                    respond_to,
+                } => {
+                    let res = (|| -> AppResult<PruneResult> {
+                        let size_before = if path.to_string_lossy() == ":memory:" {
+                            0
+                        } else {
+                            std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0)
+                        };
+
+                        let now_ms = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_millis() as u64;
+
+                        let net_clause = format!("-{} days", network_days);
+                        let net_del = conn.execute(
+                            "DELETE FROM network_daily_usage WHERE date < date('now', ?1)",
+                            rusqlite::params![net_clause],
+                        )? as u64;
+
+                        let cleaner_cutoff =
+                            now_ms.saturating_sub((cleaner_days as u64) * 86_400_000);
+                        let cleaner_del = conn.execute(
+                            "DELETE FROM cleaner_audit WHERE timestamp_ms < ?1",
+                            rusqlite::params![cleaner_cutoff as i64],
+                        )? as u64;
+
+                        let telem_cutoff =
+                            now_ms.saturating_sub((telemetry_days as u64) * 86_400_000);
+                        let telem_del = conn.execute(
+                            "DELETE FROM telemetry_rollups WHERE timestamp_ms < ?1",
+                            rusqlite::params![telem_cutoff as i64],
+                        )? as u64;
+
+                        let _ = conn.execute("VACUUM", []);
+
+                        let size_after = if path.to_string_lossy() == ":memory:" {
+                            0
+                        } else {
+                            std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0)
+                        };
+
+                        Ok(PruneResult {
+                            network_rows_deleted: net_del,
+                            cleaner_rows_deleted: cleaner_del,
+                            telemetry_rows_deleted: telem_del,
+                            db_size_before_bytes: size_before,
+                            db_size_after_bytes: size_after,
+                        })
+                    })();
                     let _ = respond_to.send(res);
                 }
             }
@@ -474,6 +647,258 @@ impl AppDb {
         }
         Ok(res)
     }
+
+    pub fn record_telemetry_sample(
+        &self,
+        cpu_percent: f32,
+        ram_percent: f32,
+        gpu_percent: f32,
+    ) -> AppResult<()> {
+        let (tx, rx) = sync_channel(1);
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+
+        self.write_tx
+            .send(DbWriteTask::RecordTelemetrySample {
+                timestamp_ms: now_ms,
+                cpu_percent,
+                ram_percent,
+                gpu_percent,
+                respond_to: tx,
+            })
+            .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+        rx.recv()
+            .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
+    }
+
+    pub fn get_network_trends(&self, days: u32) -> AppResult<Vec<NetworkTrendPoint>> {
+        if self.db_path.to_string_lossy() == ":memory:" {
+            return Ok(Vec::new());
+        }
+        let conn = Self::open_connection(&self.db_path)?;
+        let limit = days.clamp(1, 365) as i64;
+        let mut stmt = conn.prepare(
+            "SELECT date, physical_in_bytes, physical_out_bytes, tunnel_in_bytes, tunnel_out_bytes
+             FROM network_daily_usage
+             ORDER BY date DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([limit], |row| {
+            let date: String = row.get(0)?;
+            let p_in: i64 = row.get(1)?;
+            let p_out: i64 = row.get(2)?;
+            let t_in: i64 = row.get(3)?;
+            let t_out: i64 = row.get(4)?;
+            Ok(NetworkTrendPoint {
+                date,
+                physical_rx: p_in as u64,
+                physical_tx: p_out as u64,
+                tunnel_rx: t_in as u64,
+                tunnel_tx: t_out as u64,
+            })
+        })?;
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r?);
+        }
+        list.reverse();
+        Ok(list)
+    }
+
+    pub fn get_cleaner_trends(&self, days: u32) -> AppResult<Vec<CleanerTrendPoint>> {
+        if self.db_path.to_string_lossy() == ":memory:" {
+            return Ok(Vec::new());
+        }
+        let conn = Self::open_connection(&self.db_path)?;
+        let limit = days.clamp(1, 365) as i64;
+        let mut stmt = conn.prepare(
+            "SELECT
+                strftime('%Y-%m-%d', timestamp_ms / 1000, 'unixepoch') AS log_date,
+                SUM(bytes_freed) AS total_freed,
+                COUNT(id) AS run_count,
+                category
+             FROM cleaner_audit
+             WHERE success = 1
+             GROUP BY log_date
+             ORDER BY log_date DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([limit], |row| {
+            let date: String = row.get(0)?;
+            let freed: i64 = row.get(1)?;
+            let count: i64 = row.get(2)?;
+            let category: String = row.get(3)?;
+            Ok(CleanerTrendPoint {
+                date,
+                bytes_freed: freed as u64,
+                run_count: count as u32,
+                top_category: category,
+            })
+        })?;
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r?);
+        }
+        list.reverse();
+        Ok(list)
+    }
+
+    pub fn get_system_trends(&self, limit: u32) -> AppResult<Vec<SystemTrendPoint>> {
+        if self.db_path.to_string_lossy() == ":memory:" {
+            return Ok(Vec::new());
+        }
+        let conn = Self::open_connection(&self.db_path)?;
+        let count = limit.clamp(1, 1000) as i64;
+        let mut stmt = conn.prepare(
+            "SELECT timestamp_ms, cpu_percent, ram_percent, gpu_percent
+             FROM telemetry_rollups
+             ORDER BY timestamp_ms DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([count], |row| {
+            let ts: i64 = row.get(0)?;
+            let cpu: f64 = row.get(1)?;
+            let ram: f64 = row.get(2)?;
+            let gpu: f64 = row.get(3)?;
+            Ok(SystemTrendPoint {
+                timestamp_ms: ts as u64,
+                cpu_percent: cpu as f32,
+                ram_percent: ram as f32,
+                gpu_percent: gpu as f32,
+            })
+        })?;
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r?);
+        }
+        list.reverse();
+        Ok(list)
+    }
+
+    pub fn get_analytics_summary(&self) -> AppResult<AnalyticsSummary> {
+        if self.db_path.to_string_lossy() == ":memory:" {
+            return Ok(AnalyticsSummary {
+                total_physical_bytes: 0,
+                total_tunnel_bytes: 0,
+                tunnel_overhead_ratio: 0.0,
+                total_cleaned_bytes: 0,
+                total_clean_runs: 0,
+                avg_cpu_percent: 0.0,
+                avg_ram_percent: 0.0,
+                avg_gpu_percent: 0.0,
+                db_size_bytes: 0,
+                total_network_days: 0,
+            });
+        }
+        let conn = Self::open_connection(&self.db_path)?;
+
+        let (phys_bytes, tun_bytes, net_days) = {
+            let mut stmt = conn.prepare(
+                "SELECT
+                    COALESCE(SUM(physical_in_bytes + physical_out_bytes), 0),
+                    COALESCE(SUM(tunnel_in_bytes + tunnel_out_bytes), 0),
+                    COUNT(DISTINCT date)
+                 FROM network_daily_usage",
+            )?;
+            stmt.query_row([], |row| {
+                let p: i64 = row.get(0)?;
+                let t: i64 = row.get(1)?;
+                let days: i64 = row.get(2)?;
+                Ok((p as u64, t as u64, days as u32))
+            })?
+        };
+
+        let (cleaned_bytes, clean_runs) = {
+            let mut stmt = conn.prepare(
+                "SELECT
+                    COALESCE(SUM(bytes_freed), 0),
+                    COUNT(id)
+                 FROM cleaner_audit
+                 WHERE success = 1",
+            )?;
+            stmt.query_row([], |row| {
+                let freed: i64 = row.get(0)?;
+                let runs: i64 = row.get(1)?;
+                Ok((freed as u64, runs as u32))
+            })?
+        };
+
+        let (avg_cpu, avg_ram, avg_gpu) = {
+            let mut stmt = conn.prepare(
+                "SELECT
+                    COALESCE(AVG(cpu_percent), 0.0),
+                    COALESCE(AVG(ram_percent), 0.0),
+                    COALESCE(AVG(gpu_percent), 0.0)
+                 FROM telemetry_rollups",
+            )?;
+            stmt.query_row([], |row| {
+                let c: f64 = row.get(0)?;
+                let r: f64 = row.get(1)?;
+                let g: f64 = row.get(2)?;
+                Ok((c as f32, r as f32, g as f32))
+            })?
+        };
+
+        let db_size = std::fs::metadata(&self.db_path)
+            .map(|m| m.len())
+            .unwrap_or(0);
+        let tunnel_overhead = calculate_tunnel_overhead_ratio(phys_bytes, tun_bytes);
+
+        Ok(AnalyticsSummary {
+            total_physical_bytes: phys_bytes,
+            total_tunnel_bytes: tun_bytes,
+            tunnel_overhead_ratio: tunnel_overhead,
+            total_cleaned_bytes: cleaned_bytes,
+            total_clean_runs: clean_runs,
+            avg_cpu_percent: avg_cpu,
+            avg_ram_percent: avg_ram,
+            avg_gpu_percent: avg_gpu,
+            db_size_bytes: db_size,
+            total_network_days: net_days,
+        })
+    }
+
+    pub fn prune_analytics(
+        &self,
+        network_days: u32,
+        cleaner_days: u32,
+        telemetry_days: u32,
+    ) -> AppResult<PruneResult> {
+        let (tx, rx) = sync_channel(1);
+        self.write_tx
+            .send(DbWriteTask::PruneAnalytics {
+                network_days,
+                cleaner_days,
+                telemetry_days,
+                respond_to: tx,
+            })
+            .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+        rx.recv()
+            .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
+    }
+
+    pub fn export_analytics_data(&self, format: &str) -> AppResult<String> {
+        let summary = self.get_analytics_summary()?;
+        let net_trends = self.get_network_trends(90)?;
+        let cleaner_trends = self.get_cleaner_trends(90)?;
+        let sys_trends = self.get_system_trends(100)?;
+
+        if format == "csv" {
+            let mut csv = String::new();
+            csv.push_str("# LUMINEX OPTIMIZER ANALYTICS EXPORT\r\n");
+            csv.push_str("# NETWORK DAILY TRENDS\r\n");
+            csv.push_str(&format_network_trends_csv(&net_trends));
+            csv.push_str("\r\n# CLEANER RECLAMATION TRENDS\r\n");
+            csv.push_str(&format_cleaner_trends_csv(&cleaner_trends));
+            Ok(csv)
+        } else {
+            format_export_json(&summary, &net_trends, &cleaner_trends, &sys_trends).map_err(|e| {
+                AppError::Internal(format!("Failed to serialize analytics json: {}", e))
+            })
+        }
+    }
 }
 
 #[cfg(test)]
@@ -506,6 +931,55 @@ mod tests {
             assert_eq!(entry.mode, "dry_run");
             assert!(entry.success);
         }
+
+        let _ = std::fs::remove_file(&db_path);
+        Ok(())
+    }
+
+    #[test]
+    fn test_analytics_trends_and_prune() -> AppResult<()> {
+        let db_path = std::env::temp_dir().join(format!(
+            "luminex_analytics_test_{}.db",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let db = AppDb::new(&db_path)?;
+
+        // Record network usage
+        db.record_network_daily("2026-10-01", 1000, 500, 800, 400)?;
+        db.record_network_daily("2026-10-02", 2000, 1000, 1600, 800)?;
+
+        // Record cleaner audit
+        db.record_cleaner_audit("DevCaches", "C:\\Dev\\target", 2048, "execute", true)?;
+
+        // Record telemetry sample
+        db.record_telemetry_sample(25.0, 60.0, 15.0)?;
+
+        let net_trends = db.get_network_trends(7)?;
+        assert_eq!(net_trends.len(), 2);
+
+        let clean_trends = db.get_cleaner_trends(7)?;
+        assert_eq!(clean_trends.len(), 1);
+
+        let sys_trends = db.get_system_trends(10)?;
+        assert_eq!(sys_trends.len(), 1);
+
+        let summary = db.get_analytics_summary()?;
+        assert_eq!(summary.total_physical_bytes, 4500);
+        assert_eq!(summary.total_tunnel_bytes, 3600);
+        assert_eq!(summary.total_cleaned_bytes, 2048);
+
+        let csv_export = db.export_analytics_data("csv")?;
+        assert!(csv_export.contains("2026-10-01,1000,500,800,400"));
+
+        let json_export = db.export_analytics_data("json")?;
+        assert!(json_export.contains("\"total_physical_bytes\": 4500"));
+
+        // Test pruning
+        let prune_res = db.prune_analytics(365, 365, 365)?;
+        assert_eq!(prune_res.network_rows_deleted, 0);
 
         let _ = std::fs::remove_file(&db_path);
         Ok(())

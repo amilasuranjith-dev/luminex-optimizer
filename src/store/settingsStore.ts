@@ -17,6 +17,7 @@ const defaultSettings: AppSettings = {
   enable_port_hunter: true,
   enable_cleaner: true,
   enable_dev_toolkit: true,
+  enable_analytics: true,
   enable_partitioner: false,
   enable_dummy_test: true,
 };

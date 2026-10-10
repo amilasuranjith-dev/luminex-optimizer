@@ -13,6 +13,7 @@ mod storage;
 
 use crate::core::settings::SettingsRepository;
 use crate::core::supervisor::ModuleSupervisor;
+use crate::modules::analytics::AnalyticsModule;
 use crate::modules::cleaner::CleanerModule;
 use crate::modules::dev_toolkit::DevToolkitModule;
 use crate::modules::dummy_test::DummyTestModule;
@@ -35,6 +36,7 @@ pub struct AppState {
     pub port_hunter_module: Arc<PortHunterModule>,
     pub cleaner_module: Arc<CleanerModule>,
     pub dev_toolkit_module: Arc<DevToolkitModule>,
+    pub analytics_module: Arc<AnalyticsModule>,
 }
 
 fn create_or_show_window(app: &tauri::AppHandle) {
@@ -81,6 +83,10 @@ fn main() {
     let port_hunter_module = Arc::new(PortHunterModule::new());
     let cleaner_module = Arc::new(CleanerModule::new(Arc::new(db.clone())));
     let dev_toolkit_module = Arc::new(DevToolkitModule::new());
+    let analytics_module = Arc::new(AnalyticsModule::new(
+        Arc::new(db.clone()),
+        telemetry_module.clone(),
+    ));
 
     let state = AppState {
         db,
@@ -92,6 +98,7 @@ fn main() {
         port_hunter_module,
         cleaner_module,
         dev_toolkit_module,
+        analytics_module,
     };
 
     let builder = tauri::Builder::default()
@@ -153,6 +160,7 @@ fn main() {
             let port_hunter = app_state.port_hunter_module.clone();
             let cleaner = app_state.cleaner_module.clone();
             let dev_toolkit = app_state.dev_toolkit_module.clone();
+            let analytics = app_state.analytics_module.clone();
             let settings_clone = app_state.settings.clone();
 
             tauri::async_runtime::spawn(async move {
@@ -169,6 +177,9 @@ fn main() {
                 supervisor.register(Box::new(CleanerAdapter(cleaner))).await;
                 supervisor
                     .register(Box::new(DevToolkitAdapter(dev_toolkit)))
+                    .await;
+                supervisor
+                    .register(Box::new(AnalyticsAdapter(analytics)))
                     .await;
                 if let Ok(settings) = settings_clone.load() {
                     let _ = supervisor.sync_with_settings(&settings).await;
@@ -222,6 +233,12 @@ fn main() {
             ipc::scan_node_modules,
             ipc::clean_node_modules,
             ipc::get_build_throttle_status,
+            ipc::get_analytics_summary,
+            ipc::get_network_trends,
+            ipc::get_cleaner_trends,
+            ipc::get_system_trends,
+            ipc::prune_analytics,
+            ipc::export_analytics,
         ]);
 
     builder
@@ -373,6 +390,31 @@ impl crate::core::module::LuminexModule for DevToolkitAdapter {
     }
     fn setting_key(&self) -> &'static str {
         "enable_dev_toolkit"
+    }
+    async fn start(
+        &self,
+        ctx: crate::core::module::ModuleContext,
+    ) -> crate::core::error::AppResult<()> {
+        self.0.start(ctx).await
+    }
+    async fn stop(&self) -> crate::core::error::AppResult<()> {
+        self.0.stop().await
+    }
+    fn health(&self) -> crate::core::module::ModuleHealth {
+        self.0.health()
+    }
+}
+
+// Adapter wrapper for analytics module
+struct AnalyticsAdapter(Arc<AnalyticsModule>);
+
+#[async_trait::async_trait]
+impl crate::core::module::LuminexModule for AnalyticsAdapter {
+    fn id(&self) -> &'static str {
+        "analytics"
+    }
+    fn setting_key(&self) -> &'static str {
+        "enable_analytics"
     }
     async fn start(
         &self,

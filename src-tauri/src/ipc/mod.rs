@@ -276,3 +276,76 @@ pub async fn get_build_throttle_status(
         .await
         .map_err(IpcError::from)
 }
+
+#[tauri::command]
+pub async fn get_analytics_summary(
+    state: State<'_, AppState>,
+) -> Result<luminex_platform::AnalyticsSummary, IpcError> {
+    state
+        .analytics_module
+        .get_summary()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn get_network_trends(
+    days: u32,
+    state: State<'_, AppState>,
+) -> Result<Vec<luminex_platform::NetworkTrendPoint>, IpcError> {
+    state
+        .analytics_module
+        .get_network_trends(days)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn get_cleaner_trends(
+    days: u32,
+    state: State<'_, AppState>,
+) -> Result<Vec<luminex_platform::CleanerTrendPoint>, IpcError> {
+    state
+        .analytics_module
+        .get_cleaner_trends(days)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn get_system_trends(
+    limit: u32,
+    state: State<'_, AppState>,
+) -> Result<Vec<luminex_platform::SystemTrendPoint>, IpcError> {
+    state
+        .analytics_module
+        .get_system_trends(limit)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn prune_analytics(
+    network_days: u32,
+    cleaner_days: u32,
+    telemetry_days: u32,
+    state: State<'_, AppState>,
+) -> Result<luminex_platform::PruneResult, IpcError> {
+    state
+        .analytics_module
+        .prune(network_days, cleaner_days, telemetry_days)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn export_analytics(
+    format: String,
+    state: State<'_, AppState>,
+) -> Result<String, IpcError> {
+    state
+        .analytics_module
+        .export(&format)
+        .await
+        .map_err(IpcError::from)
+}
