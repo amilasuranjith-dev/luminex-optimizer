@@ -254,8 +254,14 @@ impl TelemetryProbe for WindowsTelemetryProbe {
         let nvml_guard = self.nvml.lock();
         if let Some(ref nvml) = *nvml_guard {
             if let Ok(device) = nvml.device_by_index(0) {
-                let util = device.utilization_rates().map(|u| u.gpu as f32).unwrap_or(0.0);
-                let mem = device.memory_info().map(|m| (m.used, m.total)).unwrap_or((0, 0));
+                let util = device
+                    .utilization_rates()
+                    .map(|u| u.gpu as f32)
+                    .unwrap_or(0.0);
+                let mem = device
+                    .memory_info()
+                    .map(|m| (m.used, m.total))
+                    .unwrap_or((0, 0));
                 let name = device.name().unwrap_or_else(|_| "NVIDIA GPU".to_string());
 
                 return Ok(GpuMetrics {
@@ -285,7 +291,9 @@ impl TelemetryProbe for WindowsTelemetryProbe {
         let nvml_guard = self.nvml.lock();
         if let Some(ref nvml) = *nvml_guard {
             if let Ok(device) = nvml.device_by_index(0) {
-                if let Ok(temp) = device.temperature(nvml_wrapper::enum_wrappers::device::TemperatureSensor::Gpu) {
+                if let Ok(temp) =
+                    device.temperature(nvml_wrapper::enum_wrappers::device::TemperatureSensor::Gpu)
+                {
                     gpu_temp = Some(temp as f32);
                     gpu_label = "NVML Die".to_string();
                 }

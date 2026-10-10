@@ -137,7 +137,9 @@ fn main() {
 
             tauri::async_runtime::spawn(async move {
                 supervisor.register(Box::new(DummyTestAdapter(dummy))).await;
-                supervisor.register(Box::new(TelemetryAdapter(telemetry))).await;
+                supervisor
+                    .register(Box::new(TelemetryAdapter(telemetry)))
+                    .await;
                 if let Ok(settings) = settings_clone.load() {
                     let _ = supervisor.sync_with_settings(&settings).await;
                 }
@@ -147,18 +149,16 @@ fn main() {
             let tel_for_win = app_state.telemetry_module.clone();
             if let Some(window) = app.get_webview_window("main") {
                 let win_clone = window.clone();
-                window.on_window_event(move |event| {
-                    match event {
-                        tauri::WindowEvent::CloseRequested { api, .. } => {
-                            api.prevent_close();
-                            tel_for_win.set_visibility(false);
-                            let _ = win_clone.destroy();
-                        }
-                        tauri::WindowEvent::Focused(focused) => {
-                            tel_for_win.set_visibility(*focused);
-                        }
-                        _ => {}
+                window.on_window_event(move |event| match event {
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        tel_for_win.set_visibility(false);
+                        let _ = win_clone.destroy();
                     }
+                    tauri::WindowEvent::Focused(focused) => {
+                        tel_for_win.set_visibility(*focused);
+                    }
+                    _ => {}
                 });
             }
 

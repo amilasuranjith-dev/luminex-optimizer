@@ -67,10 +67,7 @@ pub fn get_telemetry_history(
 }
 
 #[tauri::command]
-pub fn set_telemetry_visibility(
-    visible: bool,
-    state: State<'_, AppState>,
-) -> Result<(), IpcError> {
+pub fn set_telemetry_visibility(visible: bool, state: State<'_, AppState>) -> Result<(), IpcError> {
     state.telemetry_module.set_visibility(visible);
     Ok(())
 }
