@@ -13,7 +13,9 @@ use tokio::sync::{watch, Mutex as AsyncMutex};
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "../../src/bindings/NetworkSpeed.ts")]
 pub struct NetworkSpeed {
+    #[ts(type = "number")]
     pub down_bytes_sec: u64,
+    #[ts(type = "number")]
     pub up_bytes_sec: u64,
 }
 
@@ -23,6 +25,7 @@ pub struct NetworkSnapshot {
     pub physical_speed: NetworkSpeed,
     pub tunnel_speed: NetworkSpeed,
     pub adapters: Vec<RawAdapterSample>,
+    #[ts(type = "number")]
     pub timestamp_ms: u64,
 }
 

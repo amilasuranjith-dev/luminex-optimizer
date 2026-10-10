@@ -10,10 +10,15 @@ use serde::{Deserialize, Serialize};
 #[ts(export, export_to = "../../src/bindings/DailyNetworkUsage.ts")]
 pub struct DailyNetworkUsage {
     pub date: String,
+    #[ts(type = "number")]
     pub physical_in_bytes: u64,
+    #[ts(type = "number")]
     pub physical_out_bytes: u64,
+    #[ts(type = "number")]
     pub tunnel_in_bytes: u64,
+    #[ts(type = "number")]
     pub tunnel_out_bytes: u64,
+    #[ts(type = "number")]
     pub last_updated_ms: u64,
 }
 

@@ -22,8 +22,11 @@ pub struct RawAdapterSample {
     pub adapter_class: AdapterClass,
     pub if_type: u32,
     pub oper_status: u32,
+    #[ts(type = "number")]
     pub in_octets: u64,
+    #[ts(type = "number")]
     pub out_octets: u64,
+    #[ts(type = "number")]
     pub speed_bps: u64,
 }
 
