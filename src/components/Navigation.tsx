@@ -51,8 +51,26 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
 
   return (
     <aside className="w-60 shrink-0 border-r border-emerald-500/20 bg-[#060b13]/90 backdrop-blur-xl flex flex-col">
-      <div className="h-14 px-5 flex items-center border-b border-emerald-500/20">
-        <div>
+      <div
+        data-tauri-drag-region
+        onMouseDown={async (e) => {
+          if (e.button !== 0 || typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
+            return;
+          }
+          try {
+            const { getCurrentWindow } = await import("@tauri-apps/api/window");
+            if (e.detail === 2) {
+              await getCurrentWindow().toggleMaximize();
+            } else {
+              await getCurrentWindow().startDragging();
+            }
+          } catch {
+            // Ignore outside Tauri runtime
+          }
+        }}
+        className="h-14 px-5 flex items-center border-b border-emerald-500/20 select-none"
+      >
+        <div className="pointer-events-none">
           <div className="text-sm font-bold tracking-wider uppercase text-[#00ff88] hud-glow-text">
             LUMINEX <span className="text-luminex-text font-medium">V3</span>
           </div>

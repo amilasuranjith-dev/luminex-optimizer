@@ -53,6 +53,7 @@ fn create_or_show_window(app: &tauri::AppHandle) {
             .title("Luminex Optimizer")
             .inner_size(1100.0, 750.0)
             .min_inner_size(900.0, 600.0)
+            .decorations(false)
             .resizable(true)
             .build();
     }
