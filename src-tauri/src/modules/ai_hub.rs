@@ -1,0 +1,1012 @@
+use crate::core::error::{AppError, AppResult};
+use crate::core::module::{LuminexModule, ModuleContext, ModuleHealth};
+use crate::storage::db::{AppDb, ClaudeKeyRow, ClaudeKeyUpsert};
+use parking_lot::RwLock;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tokio_util::sync::CancellationToken;
+use ts_rs::TS;
+
+pub const DEFAULT_BUDGET_USD: f64 = 0.50;
+pub const DEFAULT_CLAUDE_BASE_URL: &str = "https://api.ai.kodekloud.com";
+pub const DEFAULT_CLAUDE_MODEL: &str = "claude-haiku-5-5";
+const EST_TOKENS_PER_USD: f64 = 2_600_000.0; // ~$0.50 cap ≈ 1.3M Haiku tokens
+const HTTP_TIMEOUT_SECS: u64 = 10;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../src/bindings/ClaudeKeyStatus.ts")]
+pub enum ClaudeKeyStatus {
+    Unknown,
+    Healthy,
+    Warning,
+    Exhausted,
+    Invalid,
+    Error,
+}
+
+impl ClaudeKeyStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Unknown => "Unknown",
+            Self::Healthy => "Healthy",
+            Self::Warning => "Warning",
+            Self::Exhausted => "Exhausted",
+            Self::Invalid => "Invalid",
+            Self::Error => "Error",
+        }
+    }
+
+    pub fn from_db_str(s: &str) -> Self {
+        match s {
+            "Healthy" => Self::Healthy,
+            "Warning" => Self::Warning,
+            "Exhausted" => Self::Exhausted,
+            "Invalid" => Self::Invalid,
+            "Error" => Self::Error,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../src/bindings/ClaudeKeyProfile.ts")]
+pub struct ClaudeKeyProfile {
+    pub id: String,
+    pub label: String,
+    pub account_email: String,
+    pub base_url: String,
+    pub api_key_masked: String,
+    pub default_model: String,
+    pub budget_usd: f64,
+    pub last_spend_usd: Option<f64>,
+    pub last_remaining_pct: Option<f64>,
+    #[ts(type = "number | null")]
+    pub est_tokens_left: Option<u64>,
+    pub last_status: ClaudeKeyStatus,
+    #[ts(type = "number | null")]
+    pub last_checked_ms: Option<u64>,
+    pub is_active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../src/bindings/ClaudeKeyInput.ts")]
+pub struct ClaudeKeyInput {
+    pub id: Option<String>,
+    pub label: String,
+    pub account_email: String,
+    pub base_url: String,
+    pub api_key: String,
+    pub default_model: String,
+    pub budget_usd: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../src/bindings/ClaudeQuotaProbeResult.ts")]
+pub struct ClaudeQuotaProbeResult {
+    pub key_id: String,
+    pub spend_usd: Option<f64>,
+    pub budget_usd: f64,
+    pub remaining_pct: Option<f64>,
+    #[ts(type = "number | null")]
+    pub est_tokens_left: Option<u64>,
+    pub status: ClaudeKeyStatus,
+    pub http_status: Option<u16>,
+    #[ts(type = "number")]
+    pub checked_at_ms: u64,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../src/bindings/ClaudeSwitchResult.ts")]
+pub struct ClaudeSwitchResult {
+    pub key_id: String,
+    pub label: String,
+    pub settings_path: String,
+    pub backup_path: Option<String>,
+    #[ts(type = "number")]
+    pub switched_at_ms: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct RawQuotaResponse {
+    pub status_code: u16,
+    pub spend_header: Option<String>,
+    pub body_snippet: String,
+}
+
+#[async_trait::async_trait]
+pub trait QuotaHttpClient: Send + Sync {
+    async fn probe_quota(
+        &self,
+        base_url: &str,
+        api_key: &str,
+        model: &str,
+    ) -> AppResult<RawQuotaResponse>;
+}
+
+pub struct ReqwestQuotaClient {
+    client: reqwest::Client,
+}
+
+impl ReqwestQuotaClient {
+    pub fn new() -> AppResult<Self> {
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(HTTP_TIMEOUT_SECS))
+            .user_agent("LuminexOptimizer/3.0")
+            .build()
+            .map_err(|e| AppError::Internal(format!("Failed to initialize HTTP client: {}", e)))?;
+        Ok(Self { client })
+    }
+}
+
+#[async_trait::async_trait]
+impl QuotaHttpClient for ReqwestQuotaClient {
+    async fn probe_quota(
+        &self,
+        base_url: &str,
+        api_key: &str,
+        model: &str,
+    ) -> AppResult<RawQuotaResponse> {
+        let endpoint = format!("{}/v1/messages", base_url.trim_end_matches('/'));
+        let payload = serde_json::json!({
+            "model": model,
+            "max_tokens": 1,
+            "messages": [
+                { "role": "user", "content": "ping" }
+            ]
+        });
+
+        let response = self
+            .client
+            .post(&endpoint)
+            .header("x-api-key", api_key)
+            .header("anthropic-version", "2023-06-01")
+            .header("content-type", "application/json")
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| {
+                if e.is_timeout() {
+                    AppError::Module {
+                        id: "ai_hub".to_string(),
+                        reason: format!("Quota probe timed out after {}s", HTTP_TIMEOUT_SECS),
+                    }
+                } else {
+                    AppError::Module {
+                        id: "ai_hub".to_string(),
+                        reason: format!("Quota probe network failure: {}", e),
+                    }
+                }
+            })?;
+
+        let status_code = response.status().as_u16();
+        let spend_header = response
+            .headers()
+            .get("x-litellm-key-spend")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string());
+
+        let body_text = response.text().await.unwrap_or_default();
+        let body_snippet: String = body_text.chars().take(200).collect();
+
+        Ok(RawQuotaResponse {
+            status_code,
+            spend_header,
+            body_snippet,
+        })
+    }
+}
+
+pub fn mask_api_key(key: &str) -> String {
+    let trimmed = key.trim();
+    let chars: Vec<char> = trimmed.chars().collect();
+    if chars.len() <= 8 {
+        return "****".to_string();
+    }
+    let prefix: String = chars.iter().take(5).collect();
+    let suffix: String = chars.iter().skip(chars.len().saturating_sub(4)).collect();
+    format!("{}...{}", prefix, suffix)
+}
+
+pub fn validate_base_url(raw: &str) -> AppResult<String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err(AppError::Validation("Base URL cannot be empty".to_string()));
+    }
+    if trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(AppError::Validation(
+            "Base URL contains invalid whitespace or control characters".to_string(),
+        ));
+    }
+    let allowed = trimmed.starts_with("https://")
+        || trimmed.starts_with("http://localhost")
+        || trimmed.starts_with("http://127.0.0.1");
+    if !allowed {
+        return Err(AppError::Validation(
+            "Base URL must use https:// (or http://localhost for local proxy)".to_string(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+pub fn compute_quota_metrics(spend_usd: f64, budget_usd: f64) -> (f64, u64) {
+    let safe_budget = if budget_usd > 0.0 && budget_usd.is_finite() {
+        budget_usd
+    } else {
+        DEFAULT_BUDGET_USD
+    };
+    let safe_spend = if spend_usd.is_finite() && spend_usd >= 0.0 {
+        spend_usd
+    } else {
+        0.0
+    };
+    let remaining_usd = (safe_budget - safe_spend).max(0.0);
+    let remaining_pct = ((remaining_usd / safe_budget) * 100.0).clamp(0.0, 100.0);
+    let est_tokens_left = (remaining_usd * EST_TOKENS_PER_USD).round().max(0.0) as u64;
+    (remaining_pct, est_tokens_left)
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+fn default_claude_settings_path() -> AppResult<PathBuf> {
+    if let Some(profile) = std::env::var_os("USERPROFILE") {
+        return Ok(PathBuf::from(profile).join(".claude").join("settings.json"));
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        return Ok(PathBuf::from(home).join(".claude").join("settings.json"));
+    }
+    Err(AppError::Validation(
+        "Unable to resolve user home directory for .claude/settings.json".to_string(),
+    ))
+}
+
+fn row_to_profile(row: ClaudeKeyRow) -> ClaudeKeyProfile {
+    let est_tokens_left = row.last_spend_usd.map(|spend| {
+        let (_, tokens) = compute_quota_metrics(spend, row.budget_usd);
+        tokens
+    });
+    ClaudeKeyProfile {
+        id: row.id,
+        label: row.label,
+        account_email: row.account_email,
+        base_url: row.base_url,
+        api_key_masked: mask_api_key(&row.api_key),
+        default_model: row.default_model,
+        budget_usd: row.budget_usd,
+        last_spend_usd: row.last_spend_usd,
+        last_remaining_pct: row.last_remaining_pct,
+        est_tokens_left,
+        last_status: ClaudeKeyStatus::from_db_str(&row.last_status),
+        last_checked_ms: row.last_checked_ms,
+        is_active: row.is_active,
+    }
+}
+
+pub fn write_claude_settings_atomic(
+    settings_path: &Path,
+    api_key: &str,
+    base_url: &str,
+    model: &str,
+) -> AppResult<Option<PathBuf>> {
+    if let Some(parent) = settings_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    let mut backup_path: Option<PathBuf> = None;
+    let mut root_value = if settings_path.exists() {
+        let raw_content = std::fs::read_to_string(settings_path)?;
+        let parsed: serde_json::Value = if raw_content.trim().is_empty() {
+            serde_json::json!({})
+        } else {
+            serde_json::from_str(&raw_content).map_err(|e| {
+                AppError::Validation(format!(
+                    "Existing Claude settings.json is malformed JSON; refusing to overwrite: {}",
+                    e
+                ))
+            })?
+        };
+        if !parsed.is_object() {
+            return Err(AppError::Validation(
+                "Existing Claude settings.json root must be a JSON object".to_string(),
+            ));
+        }
+
+        let bak = settings_path.with_extension("json.bak");
+        std::fs::copy(settings_path, &bak)?;
+        backup_path = Some(bak);
+        parsed
+    } else {
+        serde_json::json!({})
+    };
+
+    let root_obj = root_value.as_object_mut().ok_or_else(|| {
+        AppError::Internal("Expected JSON object for Claude settings".to_string())
+    })?;
+
+    let env_entry = root_obj
+        .entry("env".to_string())
+        .or_insert_with(|| serde_json::json!({}));
+    if !env_entry.is_object() {
+        *env_entry = serde_json::json!({});
+    }
+
+    if let Some(env_obj) = env_entry.as_object_mut() {
+        env_obj.insert(
+            "ANTHROPIC_AUTH_TOKEN".to_string(),
+            serde_json::Value::String(api_key.to_string()),
+        );
+        env_obj.insert(
+            "ANTHROPIC_BASE_URL".to_string(),
+            serde_json::Value::String(base_url.to_string()),
+        );
+        env_obj.insert(
+            "ANTHROPIC_MODEL".to_string(),
+            serde_json::Value::String(model.to_string()),
+        );
+    }
+
+    root_obj.insert(
+        "model".to_string(),
+        serde_json::Value::String(model.to_string()),
+    );
+
+    let serialized = serde_json::to_string_pretty(&root_value)?;
+    let tmp_path = settings_path.with_extension("json.tmp");
+    std::fs::write(&tmp_path, serialized)?;
+    std::fs::rename(&tmp_path, settings_path)?;
+
+    Ok(backup_path)
+}
+
+pub struct AiHubModule {
+    db: Arc<AppDb>,
+    http_client: Arc<dyn QuotaHttpClient>,
+    settings_path_override: Option<PathBuf>,
+    health: Arc<RwLock<ModuleHealth>>,
+    cancel_token: Arc<RwLock<Option<CancellationToken>>>,
+}
+
+impl AiHubModule {
+    pub fn new(db: Arc<AppDb>) -> Self {
+        let client: Arc<dyn QuotaHttpClient> = match ReqwestQuotaClient::new() {
+            Ok(c) => Arc::new(c),
+            Err(e) => {
+                tracing::error!("Failed to build ReqwestQuotaClient: {}", e);
+                Arc::new(FallbackErrorQuotaClient(e.to_string()))
+            }
+        };
+        Self {
+            db,
+            http_client: client,
+            settings_path_override: None,
+            health: Arc::new(RwLock::new(ModuleHealth::Disabled)),
+            cancel_token: Arc::new(RwLock::new(None)),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn with_dependencies(
+        db: Arc<AppDb>,
+        http_client: Arc<dyn QuotaHttpClient>,
+        settings_path: PathBuf,
+    ) -> Self {
+        Self {
+            db,
+            http_client,
+            settings_path_override: Some(settings_path),
+            health: Arc::new(RwLock::new(ModuleHealth::Running)),
+            cancel_token: Arc::new(RwLock::new(Some(CancellationToken::new()))),
+        }
+    }
+
+    fn ensure_running(&self) -> AppResult<()> {
+        let state = self.health.read().clone();
+        if state == ModuleHealth::Disabled {
+            return Err(AppError::Module {
+                id: "ai_hub".to_string(),
+                reason: "AI Hub module is disabled in Settings".to_string(),
+            });
+        }
+        Ok(())
+    }
+
+    fn resolve_settings_path(&self) -> AppResult<PathBuf> {
+        if let Some(ref p) = self.settings_path_override {
+            return Ok(p.clone());
+        }
+        default_claude_settings_path()
+    }
+
+    pub async fn list_keys(&self) -> AppResult<Vec<ClaudeKeyProfile>> {
+        self.ensure_running()?;
+        let db = self.db.clone();
+        let rows = tokio::task::spawn_blocking(move || db.list_claude_keys())
+            .await
+            .map_err(|e| AppError::Internal(format!("Join error: {}", e)))??;
+        Ok(rows.into_iter().map(row_to_profile).collect())
+    }
+
+    pub async fn upsert_key(&self, input: ClaudeKeyInput) -> AppResult<ClaudeKeyProfile> {
+        self.ensure_running()?;
+
+        let label = input.label.trim().to_string();
+        if label.is_empty() || label.len() > 80 {
+            return Err(AppError::Validation(
+                "Profile label must be between 1 and 80 characters".to_string(),
+            ));
+        }
+
+        let account_email = input.account_email.trim().to_string();
+        if account_email.len() > 160 {
+            return Err(AppError::Validation(
+                "Account email is too long".to_string(),
+            ));
+        }
+
+        let base_url = if input.base_url.trim().is_empty() {
+            DEFAULT_CLAUDE_BASE_URL.to_string()
+        } else {
+            validate_base_url(&input.base_url)?
+        };
+
+        let default_model = if input.default_model.trim().is_empty() {
+            DEFAULT_CLAUDE_MODEL.to_string()
+        } else {
+            input.default_model.trim().to_string()
+        };
+
+        let budget_usd = input.budget_usd.unwrap_or(DEFAULT_BUDGET_USD);
+        if !budget_usd.is_finite() || budget_usd <= 0.0 || budget_usd > 10_000.0 {
+            return Err(AppError::Validation(
+                "Budget USD must be greater than 0 and at most 10000".to_string(),
+            ));
+        }
+
+        let is_new = input
+            .id
+            .as_ref()
+            .map(|s| s.trim().is_empty())
+            .unwrap_or(true);
+        let api_key = input.api_key.trim().to_string();
+        if is_new && api_key.is_empty() {
+            return Err(AppError::Validation(
+                "API key is required when creating a new profile".to_string(),
+            ));
+        }
+
+        let id = match input.id {
+            Some(existing) if !existing.trim().is_empty() => existing.trim().to_string(),
+            _ => format!("claude-key-{}", now_ms()),
+        };
+
+        let db = self.db.clone();
+        let id_clone = id.clone();
+        tokio::task::spawn_blocking(move || {
+            db.upsert_claude_key(ClaudeKeyUpsert {
+                id: id_clone,
+                label,
+                account_email,
+                base_url,
+                api_key,
+                default_model,
+                budget_usd,
+            })
+        })
+        .await
+        .map_err(|e| AppError::Internal(format!("Join error: {}", e)))??;
+
+        let db_read = self.db.clone();
+        let id_fetch = id.clone();
+        let row = tokio::task::spawn_blocking(move || db_read.get_claude_key(&id_fetch))
+            .await
+            .map_err(|e| AppError::Internal(format!("Join error: {}", e)))??
+            .ok_or_else(|| AppError::Internal("Saved Claude API key not found".to_string()))?;
+
+        Ok(row_to_profile(row))
+    }
+
+    pub async fn delete_key(&self, key_id: &str) -> AppResult<bool> {
+        self.ensure_running()?;
+        let trimmed = key_id.trim().to_string();
+        if trimmed.is_empty() {
+            return Err(AppError::Validation("Key ID cannot be empty".to_string()));
+        }
+        let db = self.db.clone();
+        tokio::task::spawn_blocking(move || db.delete_claude_key(&trimmed))
+            .await
+            .map_err(|e| AppError::Internal(format!("Join error: {}", e)))?
+    }
+
+    pub async fn check_quota(&self, key_id: &str) -> AppResult<ClaudeQuotaProbeResult> {
+        self.ensure_running()?;
+        let id_str = key_id.trim().to_string();
+        if id_str.is_empty() {
+            return Err(AppError::Validation("Key ID cannot be empty".to_string()));
+        }
+
+        let db_read = self.db.clone();
+        let id_lookup = id_str.clone();
+        let row = tokio::task::spawn_blocking(move || db_read.get_claude_key(&id_lookup))
+            .await
+            .map_err(|e| AppError::Internal(format!("Join error: {}", e)))??
+            .ok_or_else(|| {
+                AppError::Validation(format!("Claude API key profile not found: {}", id_str))
+            })?;
+
+        let checked_at_ms = now_ms();
+        let probe_res = self
+            .http_client
+            .probe_quota(&row.base_url, &row.api_key, &row.default_model)
+            .await;
+
+        let result = match probe_res {
+            Ok(raw) => {
+                let spend_usd = raw
+                    .spend_header
+                    .as_deref()
+                    .and_then(|s| s.trim().parse::<f64>().ok())
+                    .filter(|v| v.is_finite() && *v >= 0.0);
+
+                if raw.status_code == 422 {
+                    let effective_spend = spend_usd.unwrap_or(row.budget_usd);
+                    let (rem_pct, tokens) = compute_quota_metrics(effective_spend, row.budget_usd);
+                    ClaudeQuotaProbeResult {
+                        key_id: row.id.clone(),
+                        spend_usd: Some(effective_spend),
+                        budget_usd: row.budget_usd,
+                        remaining_pct: Some(rem_pct),
+                        est_tokens_left: Some(tokens),
+                        status: ClaudeKeyStatus::Exhausted,
+                        http_status: Some(raw.status_code),
+                        checked_at_ms,
+                        message: "422 ExceededBudget — key budget exhausted".to_string(),
+                    }
+                } else if raw.status_code == 401 || raw.status_code == 403 {
+                    ClaudeQuotaProbeResult {
+                        key_id: row.id.clone(),
+                        spend_usd,
+                        budget_usd: row.budget_usd,
+                        remaining_pct: None,
+                        est_tokens_left: None,
+                        status: ClaudeKeyStatus::Invalid,
+                        http_status: Some(raw.status_code),
+                        checked_at_ms,
+                        message: format!("Authentication rejected (HTTP {})", raw.status_code),
+                    }
+                } else if (200..300).contains(&raw.status_code) {
+                    let (rem_pct, tokens, status, msg) = if let Some(spend) = spend_usd {
+                        let (pct, est) = compute_quota_metrics(spend, row.budget_usd);
+                        let st = if pct <= 10.0 {
+                            ClaudeKeyStatus::Exhausted
+                        } else if pct <= 25.0 {
+                            ClaudeKeyStatus::Warning
+                        } else {
+                            ClaudeKeyStatus::Healthy
+                        };
+                        (
+                            Some(pct),
+                            Some(est),
+                            st,
+                            format!(
+                                "Live spend ${:.4} / ${:.2} ({:.1}% remaining)",
+                                spend, row.budget_usd, pct
+                            ),
+                        )
+                    } else {
+                        (
+                            Some(100.0),
+                            Some((row.budget_usd * EST_TOKENS_PER_USD) as u64),
+                            ClaudeKeyStatus::Healthy,
+                            "Key reachable (no x-litellm-key-spend header returned)".to_string(),
+                        )
+                    };
+                    ClaudeQuotaProbeResult {
+                        key_id: row.id.clone(),
+                        spend_usd,
+                        budget_usd: row.budget_usd,
+                        remaining_pct: rem_pct,
+                        est_tokens_left: tokens,
+                        status,
+                        http_status: Some(raw.status_code),
+                        checked_at_ms,
+                        message: msg,
+                    }
+                } else {
+                    ClaudeQuotaProbeResult {
+                        key_id: row.id.clone(),
+                        spend_usd,
+                        budget_usd: row.budget_usd,
+                        remaining_pct: spend_usd
+                            .map(|s| compute_quota_metrics(s, row.budget_usd).0),
+                        est_tokens_left: spend_usd
+                            .map(|s| compute_quota_metrics(s, row.budget_usd).1),
+                        status: ClaudeKeyStatus::Error,
+                        http_status: Some(raw.status_code),
+                        checked_at_ms,
+                        message: format!(
+                            "Unexpected HTTP {}: {}",
+                            raw.status_code, raw.body_snippet
+                        ),
+                    }
+                }
+            }
+            Err(e) => ClaudeQuotaProbeResult {
+                key_id: row.id.clone(),
+                spend_usd: row.last_spend_usd,
+                budget_usd: row.budget_usd,
+                remaining_pct: row.last_remaining_pct,
+                est_tokens_left: row
+                    .last_spend_usd
+                    .map(|s| compute_quota_metrics(s, row.budget_usd).1),
+                status: ClaudeKeyStatus::Error,
+                http_status: None,
+                checked_at_ms,
+                message: e.to_string(),
+            },
+        };
+
+        let db_write = self.db.clone();
+        let save_id = result.key_id.clone();
+        let save_spend = result.spend_usd;
+        let save_pct = result.remaining_pct;
+        let save_status = result.status.as_str().to_string();
+        let _ = tokio::task::spawn_blocking(move || {
+            db_write.update_claude_key_quota(
+                &save_id,
+                save_spend,
+                save_pct,
+                &save_status,
+                checked_at_ms,
+            )
+        })
+        .await;
+
+        Ok(result)
+    }
+
+    pub async fn activate_key(&self, key_id: &str) -> AppResult<ClaudeSwitchResult> {
+        self.ensure_running()?;
+        let id_str = key_id.trim().to_string();
+        if id_str.is_empty() {
+            return Err(AppError::Validation("Key ID cannot be empty".to_string()));
+        }
+
+        let db_read = self.db.clone();
+        let id_lookup = id_str.clone();
+        let row = tokio::task::spawn_blocking(move || db_read.get_claude_key(&id_lookup))
+            .await
+            .map_err(|e| AppError::Internal(format!("Join error: {}", e)))??
+            .ok_or_else(|| {
+                AppError::Validation(format!("Claude API key profile not found: {}", id_str))
+            })?;
+
+        let settings_path = self.resolve_settings_path()?;
+        let settings_path_for_fs = settings_path.clone();
+        let api_key = row.api_key.clone();
+        let base_url = row.base_url.clone();
+        let model = row.default_model.clone();
+
+        let backup_res = tokio::task::spawn_blocking(move || {
+            write_claude_settings_atomic(&settings_path_for_fs, &api_key, &base_url, &model)
+        })
+        .await
+        .map_err(|e| AppError::Internal(format!("Join error: {}", e)))?;
+
+        let switched_at_ms = now_ms();
+        let settings_path_str = settings_path.to_string_lossy().to_string();
+
+        match backup_res {
+            Ok(backup_path) => {
+                let backup_str = backup_path.map(|p| p.to_string_lossy().to_string());
+                let db_write = self.db.clone();
+                let active_id = row.id.clone();
+                let audit_path = settings_path_str.clone();
+                let audit_bak = backup_str.clone();
+                tokio::task::spawn_blocking(move || -> AppResult<()> {
+                    db_write.set_active_claude_key(&active_id)?;
+                    db_write.record_claude_switch_audit(
+                        switched_at_ms,
+                        &active_id,
+                        &audit_path,
+                        audit_bak.as_deref(),
+                        true,
+                    )?;
+                    Ok(())
+                })
+                .await
+                .map_err(|e| AppError::Internal(format!("Join error: {}", e)))??;
+
+                tracing::info!("Switched active Claude Code key profile to {}", row.id);
+
+                Ok(ClaudeSwitchResult {
+                    key_id: row.id,
+                    label: row.label,
+                    settings_path: settings_path_str,
+                    backup_path: backup_str,
+                    switched_at_ms,
+                })
+            }
+            Err(e) => {
+                let db_audit = self.db.clone();
+                let fail_id = row.id.clone();
+                let fail_path = settings_path_str.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    db_audit.record_claude_switch_audit(
+                        switched_at_ms,
+                        &fail_id,
+                        &fail_path,
+                        None,
+                        false,
+                    )
+                })
+                .await;
+                Err(e)
+            }
+        }
+    }
+
+    pub async fn auto_switch_healthiest(&self) -> AppResult<ClaudeSwitchResult> {
+        self.ensure_running()?;
+        let profiles = self.list_keys().await?;
+        if profiles.is_empty() {
+            return Err(AppError::Validation(
+                "No Claude API key profiles configured".to_string(),
+            ));
+        }
+
+        let best = profiles
+            .iter()
+            .filter(|p| {
+                p.last_status != ClaudeKeyStatus::Exhausted
+                    && p.last_status != ClaudeKeyStatus::Invalid
+            })
+            .max_by(|a, b| {
+                let a_pct = a.last_remaining_pct.unwrap_or(50.0);
+                let b_pct = b.last_remaining_pct.unwrap_or(50.0);
+                a_pct
+                    .partial_cmp(&b_pct)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .ok_or_else(|| {
+                AppError::Validation(
+                    "All configured Claude API keys are exhausted or invalid".to_string(),
+                )
+            })?;
+
+        self.activate_key(&best.id).await
+    }
+}
+
+struct FallbackErrorQuotaClient(String);
+
+#[async_trait::async_trait]
+impl QuotaHttpClient for FallbackErrorQuotaClient {
+    async fn probe_quota(
+        &self,
+        _base_url: &str,
+        _api_key: &str,
+        _model: &str,
+    ) -> AppResult<RawQuotaResponse> {
+        Err(AppError::Internal(self.0.clone()))
+    }
+}
+
+#[async_trait::async_trait]
+impl LuminexModule for AiHubModule {
+    fn id(&self) -> &'static str {
+        "ai_hub"
+    }
+
+    fn setting_key(&self) -> &'static str {
+        "enable_ai_hub"
+    }
+
+    async fn start(&self, ctx: ModuleContext) -> AppResult<()> {
+        *self.cancel_token.write() = Some(ctx.cancel_token);
+        *self.health.write() = ModuleHealth::Running;
+        tracing::info!("AI Hub module started");
+        Ok(())
+    }
+
+    async fn stop(&self) -> AppResult<()> {
+        if let Some(token) = self.cancel_token.write().take() {
+            token.cancel();
+        }
+        *self.health.write() = ModuleHealth::Disabled;
+        tracing::info!("AI Hub module stopped");
+        Ok(())
+    }
+
+    fn health(&self) -> ModuleHealth {
+        self.health.read().clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    struct MockQuotaClient {
+        response: Mutex<Option<AppResult<RawQuotaResponse>>>,
+    }
+
+    impl MockQuotaClient {
+        fn returning(res: AppResult<RawQuotaResponse>) -> Self {
+            Self {
+                response: Mutex::new(Some(res)),
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl QuotaHttpClient for MockQuotaClient {
+        async fn probe_quota(
+            &self,
+            _base_url: &str,
+            _api_key: &str,
+            _model: &str,
+        ) -> AppResult<RawQuotaResponse> {
+            let mut guard = self
+                .response
+                .lock()
+                .map_err(|_| AppError::Internal("mock lock poisoned".to_string()))?;
+            guard.take().unwrap_or_else(|| {
+                Err(AppError::Internal(
+                    "no mock response configured".to_string(),
+                ))
+            })
+        }
+    }
+
+    fn temp_test_dir(prefix: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("{}_{}", prefix, now_ms()));
+        let _ = std::fs::create_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn test_mask_api_key_and_url_validation() {
+        assert_eq!(mask_api_key("sk-ant-1234567890abcd"), "sk-an...abcd");
+        assert_eq!(mask_api_key("short"), "****");
+        assert!(validate_base_url("https://api.ai.kodekloud.com/").is_ok());
+        assert!(validate_base_url("http://localhost:8080").is_ok());
+        assert!(validate_base_url("file:///etc/passwd").is_err());
+        assert!(validate_base_url("http://evil.example.com").is_err());
+    }
+
+    #[test]
+    fn test_compute_quota_metrics() {
+        let (pct, tokens) = compute_quota_metrics(0.25, 0.50);
+        assert!((pct - 50.0).abs() < 0.01);
+        assert_eq!(tokens, 650_000);
+
+        let (pct_over, tokens_over) = compute_quota_metrics(0.75, 0.50);
+        assert_eq!(pct_over, 0.0);
+        assert_eq!(tokens_over, 0);
+    }
+
+    #[tokio::test]
+    async fn test_crud_quota_probe_and_atomic_switch() -> AppResult<()> {
+        let dir = temp_test_dir("luminex_ai_hub_crud");
+        let db = Arc::new(AppDb::new(dir.join("test.db"))?);
+        let settings_path = dir.join(".claude").join("settings.json");
+
+        // Seed existing settings with unrelated keys to verify preservation
+        if let Some(parent) = settings_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(
+            &settings_path,
+            r#"{"permissions":{"allow":["Bash"]},"theme":"dark"}"#,
+        )?;
+
+        let mock = Arc::new(MockQuotaClient::returning(Ok(RawQuotaResponse {
+            status_code: 200,
+            spend_header: Some("0.10".to_string()),
+            body_snippet: "{}".to_string(),
+        })));
+        let module = AiHubModule::with_dependencies(db, mock, settings_path.clone());
+
+        let saved = module
+            .upsert_key(ClaudeKeyInput {
+                id: Some("kk-1".to_string()),
+                label: "KodeKloud #1".to_string(),
+                account_email: "dev1@gmail.com".to_string(),
+                base_url: "https://api.ai.kodekloud.com".to_string(),
+                api_key: "sk-kk-secret-9999".to_string(),
+                default_model: "claude-haiku-5-5".to_string(),
+                budget_usd: Some(0.50),
+            })
+            .await?;
+        assert_eq!(saved.api_key_masked, "sk-kk...9999");
+
+        let probe = module.check_quota("kk-1").await?;
+        assert_eq!(probe.status, ClaudeKeyStatus::Healthy);
+        assert_eq!(probe.spend_usd, Some(0.10));
+        assert_eq!(probe.remaining_pct, Some(80.0));
+
+        let switched = module.activate_key("kk-1").await?;
+        assert_eq!(switched.key_id, "kk-1");
+        assert!(switched.backup_path.is_some());
+        assert!(settings_path.with_extension("json.bak").exists());
+
+        let updated_json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings_path)?)?;
+        assert_eq!(
+            updated_json.get("theme").and_then(|v| v.as_str()),
+            Some("dark")
+        );
+        assert_eq!(
+            updated_json.get("model").and_then(|v| v.as_str()),
+            Some("claude-haiku-5-5")
+        );
+        assert_eq!(
+            updated_json
+                .get("env")
+                .and_then(|e| e.get("ANTHROPIC_AUTH_TOKEN"))
+                .and_then(|v| v.as_str()),
+            Some("sk-kk-secret-9999")
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_fault_injection_422_and_malformed_settings_refusal() -> AppResult<()> {
+        let dir = temp_test_dir("luminex_ai_hub_fault");
+        let db = Arc::new(AppDb::new(dir.join("test.db"))?);
+        let settings_path = dir.join(".claude").join("settings.json");
+        if let Some(parent) = settings_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&settings_path, "{ malformed json !!!")?;
+
+        let mock = Arc::new(MockQuotaClient::returning(Ok(RawQuotaResponse {
+            status_code: 422,
+            spend_header: Some("0.50".to_string()),
+            body_snippet: "ExceededBudget".to_string(),
+        })));
+        let module = AiHubModule::with_dependencies(db, mock, settings_path.clone());
+
+        module
+            .upsert_key(ClaudeKeyInput {
+                id: Some("kk-exhausted".to_string()),
+                label: "Exhausted Key".to_string(),
+                account_email: "dev2@gmail.com".to_string(),
+                base_url: "https://api.ai.kodekloud.com".to_string(),
+                api_key: "sk-kk-exhausted-0001".to_string(),
+                default_model: "claude-haiku-5-5".to_string(),
+                budget_usd: Some(0.50),
+            })
+            .await?;
+
+        let probe = module.check_quota("kk-exhausted").await?;
+        assert_eq!(probe.status, ClaudeKeyStatus::Exhausted);
+        assert_eq!(probe.remaining_pct, Some(0.0));
+
+        // Refuses to overwrite malformed settings.json
+        let switch_err = module.activate_key("kk-exhausted").await;
+        assert!(switch_err.is_err());
+
+        // Auto-switch rejects when all keys are exhausted
+        let auto_err = module.auto_switch_healthiest().await;
+        assert!(auto_err.is_err());
+
+        // Stop releases module and blocks calls
+        module.stop().await?;
+        assert_eq!(module.health(), ModuleHealth::Disabled);
+        assert!(module.list_keys().await.is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+}

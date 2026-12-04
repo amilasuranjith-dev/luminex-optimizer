@@ -15,6 +15,7 @@ pub struct AppSettings {
     pub enable_dev_toolkit: bool,
     pub enable_analytics: bool,
     pub enable_partitioner: bool,
+    pub enable_ai_hub: bool,
     pub enable_dummy_test: bool,
 }
 
@@ -30,6 +31,7 @@ impl Default for AppSettings {
             enable_dev_toolkit: true,
             enable_analytics: true,
             enable_partitioner: false, // Explicitly gated default OFF
+            enable_ai_hub: true,
             enable_dummy_test: true,
         }
     }
@@ -77,6 +79,9 @@ impl SettingsRepository {
         if let Ok(Some(val)) = self.db.get_setting("enable_partitioner") {
             settings.enable_partitioner = val == "true";
         }
+        if let Ok(Some(val)) = self.db.get_setting("enable_ai_hub") {
+            settings.enable_ai_hub = val == "true";
+        }
         if let Ok(Some(val)) = self.db.get_setting("enable_dummy_test") {
             settings.enable_dummy_test = val == "true";
         }
@@ -103,6 +108,7 @@ impl SettingsRepository {
             | "enable_dev_toolkit"
             | "enable_analytics"
             | "enable_partitioner"
+            | "enable_ai_hub"
             | "enable_dummy_test" => {
                 if value != "true" && value != "false" {
                     return Err(AppError::Validation(format!(

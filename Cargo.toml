@@ -21,12 +21,13 @@ thiserror = "2.0"
 anyhow = "1.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-rusqlite = { version = "0.33", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 sysinfo = "0.33"
 async-trait = "0.1"
 parking_lot = "0.12"
 windows = { version = "0.58" }
 ts-rs = { version = "10.1", features = ["serde-compat"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 luminex-platform = { path = "crates/luminex-platform" }
 
 [profile.release]

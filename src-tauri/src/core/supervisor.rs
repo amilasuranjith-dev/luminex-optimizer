@@ -48,7 +48,9 @@ impl ModuleSupervisor {
                 "enable_port_hunter" => settings.enable_port_hunter,
                 "enable_cleaner" => settings.enable_cleaner,
                 "enable_dev_toolkit" => settings.enable_dev_toolkit,
+                "enable_analytics" => settings.enable_analytics,
                 "enable_partitioner" => settings.enable_partitioner,
+                "enable_ai_hub" => settings.enable_ai_hub,
                 "enable_dummy_test" => settings.enable_dummy_test,
                 _ => true,
             };

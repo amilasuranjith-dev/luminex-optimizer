@@ -14,6 +14,7 @@ mod storage;
 
 use crate::core::settings::SettingsRepository;
 use crate::core::supervisor::ModuleSupervisor;
+use crate::modules::ai_hub::AiHubModule;
 use crate::modules::analytics::AnalyticsModule;
 use crate::modules::cleaner::CleanerModule;
 use crate::modules::dev_toolkit::DevToolkitModule;
@@ -40,6 +41,7 @@ pub struct AppState {
     pub dev_toolkit_module: Arc<DevToolkitModule>,
     pub analytics_module: Arc<AnalyticsModule>,
     pub partition_module: Arc<PartitionModule>,
+    pub ai_hub_module: Arc<AiHubModule>,
 }
 
 fn create_or_show_window(app: &tauri::AppHandle) {
@@ -91,6 +93,7 @@ fn main() {
         telemetry_module.clone(),
     ));
     let partition_module = Arc::new(PartitionModule::new());
+    let ai_hub_module = Arc::new(AiHubModule::new(Arc::new(db.clone())));
 
     let state = AppState {
         db,
@@ -104,6 +107,7 @@ fn main() {
         dev_toolkit_module,
         analytics_module,
         partition_module,
+        ai_hub_module,
     };
 
     let builder = tauri::Builder::default()
@@ -167,6 +171,7 @@ fn main() {
             let dev_toolkit = app_state.dev_toolkit_module.clone();
             let analytics = app_state.analytics_module.clone();
             let partition = app_state.partition_module.clone();
+            let ai_hub = app_state.ai_hub_module.clone();
             let settings_clone = app_state.settings.clone();
 
             tauri::async_runtime::spawn(async move {
@@ -190,6 +195,7 @@ fn main() {
                 supervisor
                     .register(Box::new(PartitionAdapter(partition)))
                     .await;
+                supervisor.register(Box::new(AiHubAdapter(ai_hub))).await;
                 if let Ok(settings) = settings_clone.load() {
                     let _ = supervisor.sync_with_settings(&settings).await;
                 }
@@ -251,6 +257,12 @@ fn main() {
             ipc::get_disk_layouts,
             ipc::get_preflight_report,
             ipc::simulate_transfer_feasibility,
+            ipc::list_claude_keys,
+            ipc::upsert_claude_key,
+            ipc::delete_claude_key,
+            ipc::check_api_key_quota,
+            ipc::activate_claude_key,
+            ipc::auto_switch_healthiest_claude_key,
         ]);
 
     builder
@@ -452,6 +464,31 @@ impl crate::core::module::LuminexModule for PartitionAdapter {
     }
     fn setting_key(&self) -> &'static str {
         "enable_partitioner"
+    }
+    async fn start(
+        &self,
+        ctx: crate::core::module::ModuleContext,
+    ) -> crate::core::error::AppResult<()> {
+        self.0.start(ctx).await
+    }
+    async fn stop(&self) -> crate::core::error::AppResult<()> {
+        self.0.stop().await
+    }
+    fn health(&self) -> crate::core::module::ModuleHealth {
+        self.0.health()
+    }
+}
+
+// Adapter wrapper for AI Hub module
+struct AiHubAdapter(Arc<AiHubModule>);
+
+#[async_trait::async_trait]
+impl crate::core::module::LuminexModule for AiHubAdapter {
+    fn id(&self) -> &'static str {
+        "ai_hub"
+    }
+    fn setting_key(&self) -> &'static str {
+        "enable_ai_hub"
     }
     async fn start(
         &self,

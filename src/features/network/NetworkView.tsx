@@ -1,7 +1,8 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo } from "react";
 import { useNetworkStore } from "../../store/networkStore";
 import { useSettingsStore } from "../../store/settingsStore";
-import { Sparkline } from "../../components/Sparkline";
+import { NeonAreaChart } from "../../components/charts";
+import { Badge } from "../../components/ui/Badge";
 import {
   Radio,
   ArrowDownCircle,
@@ -68,249 +69,231 @@ export const NetworkView: React.FC = () => {
   const classBadge = (cls: AdapterClass) => {
     switch (cls) {
       case "Physical":
-        return {
-          label: "PHYSICAL",
-          color: "border-luminex-accent text-luminex-accent bg-luminex-accent/10",
-        };
+        return { label: "PHYSICAL", variant: "success" as const };
       case "VpnTunnel":
-        return {
-          label: "VPN TUNNEL",
-          color: "border-luminex-neonOrange text-luminex-neonOrange bg-luminex-neonOrange/10",
-        };
+        return { label: "VPN TUNNEL", variant: "warning" as const };
       case "HostVirtual":
-        return {
-          label: "HOST VIRTUAL",
-          color: "border-blue-400 text-blue-400 bg-blue-950/20",
-        };
+        return { label: "HOST VIRTUAL", variant: "cyan" as const };
       case "Loopback":
-        return {
-          label: "LOOPBACK",
-          color: "border-zinc-500 text-zinc-400 bg-zinc-900/30",
-        };
+        return { label: "LOOPBACK", variant: "secondary" as const };
       default:
-        return {
-          label: "UNKNOWN",
-          color: "border-zinc-500 text-zinc-400 bg-zinc-900/30",
-        };
+        return { label: "UNKNOWN", variant: "secondary" as const };
     }
   };
 
-  const physDownHistory = history.map(
-    (h) => h.physical_speed.down_bytes_sec / (1024 * 1024)
-  );
-  const physUpHistory = history.map(
-    (h) => h.physical_speed.up_bytes_sec / (1024 * 1024)
-  );
-  const tunDownHistory = history.map(
-    (h) => h.tunnel_speed.down_bytes_sec / (1024 * 1024)
-  );
+  const throughputSeries = useMemo(() => {
+    const bounded = history.slice(-60);
+    return bounded.map((h, idx) => ({
+      tick: `-${bounded.length - idx}s`,
+      physDown: Number((h.physical_speed.down_bytes_sec / 1024).toFixed(1)),
+      physUp: Number((h.physical_speed.up_bytes_sec / 1024).toFixed(1)),
+      tunnelDown: Number((h.tunnel_speed.down_bytes_sec / 1024).toFixed(1)),
+    }));
+  }, [history]);
 
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="p-4 rounded-lg border border-luminex-border bg-luminex-surface/60 flex items-center justify-between">
-        <div className="flex items-center space-x-3">
-          <Radio className="w-5 h-5 text-luminex-accent animate-pulse" />
+      <div className="hud-card p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl border border-emerald-400/35 bg-emerald-500/10 shadow-glow grid place-items-center">
+            <Radio className="w-5 h-5 text-[#00ff88]" />
+          </div>
           <div>
-            <h2 className="font-mono text-sm font-bold text-luminex-text">
-              NETWORK RADAR & DUAL-STREAM DE-DUPLICATION
+            <h2 className="text-base font-bold text-luminex-text tracking-tight">
+              Network Radar &amp; Dual-Stream De-Duplication
             </h2>
-            <p className="font-mono text-[11px] text-luminex-textMuted mt-0.5">
-              Tracks actual physical adapter octets and isolates VPN tunnels (NetMod, WireGuard, OpenVPN)
-              to prevent double-counting.
+            <p className="text-xs text-luminex-textMuted mt-0.5">
+              Tracks actual physical NIC octets and isolates VPN tunnels (NetMod, WireGuard, OpenVPN)
+              to eliminate double-counting.
             </p>
           </div>
         </div>
-        <div className="flex items-center space-x-2 px-3 py-1 rounded border border-luminex-accent/40 bg-luminex-accent/10 text-luminex-accent font-mono text-xs font-bold">
-          <ShieldCheck className="w-4 h-4" />
+        <Badge variant="success" className="gap-1.5 py-1 px-3 numeric">
+          <ShieldCheck className="w-3.5 h-3.5" />
           <span>DE-DUPLICATION ACTIVE</span>
-        </div>
+        </Badge>
       </div>
 
       {!settings.enable_network_radar ? (
-        /* Disabled Kill Switch State */
-        <div className="p-8 rounded-lg border border-luminex-border bg-luminex-surface/40 flex flex-col items-center justify-center text-center space-y-4">
+        <div className="hud-card p-10 flex flex-col items-center justify-center text-center space-y-4">
           <PowerOff className="w-10 h-10 text-luminex-textMuted" />
           <div>
-            <h3 className="font-mono text-sm font-bold text-luminex-text">
-              NETWORK RADAR IS CURRENTLY DISABLED
+            <h3 className="text-sm font-bold text-luminex-text">
+              Network Radar is currently disabled
             </h3>
-            <p className="font-mono text-xs text-luminex-textMuted mt-1 max-w-md">
+            <p className="text-xs text-luminex-textMuted mt-1 max-w-md">
               Adapter polling has been stopped and background CPU consumption is 0%.
             </p>
           </div>
           <button
             onClick={() => void updateSetting("enable_network_radar", "true")}
-            className="px-4 py-2 rounded bg-luminex-accent text-black font-mono font-bold text-xs hover:opacity-90 transition-opacity"
+            className="px-4 py-2 rounded-lg bg-[#00ff88] text-[#04110b] font-semibold text-xs hover:opacity-90 shadow-glow"
           >
-            ENABLE NETWORK RADAR
+            Enable Network Radar
           </button>
         </div>
       ) : loading && !snapshot ? (
-        /* Loading Skeleton State */
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {[1, 2].map((i) => (
-            <div
-              key={i}
-              className="p-6 rounded-lg border border-luminex-border bg-luminex-surface/40 animate-pulse space-y-4"
-            >
-              <div className="h-4 w-32 bg-luminex-border/30 rounded" />
-              <div className="h-8 w-48 bg-luminex-border/40 rounded" />
-              <div className="h-16 w-full bg-luminex-border/20 rounded" />
+            <div key={i} className="hud-card p-6 space-y-4">
+              <div className="h-4 w-32 skeleton rounded" />
+              <div className="h-8 w-48 skeleton rounded" />
+              <div className="h-24 w-full skeleton rounded" />
             </div>
           ))}
         </div>
       ) : (
-        /* Active Dual-Stream Bandwidth Cards */
-        <div className="space-y-6">
+        <div className="space-y-5">
           {error && (
-            <div className="p-3 rounded border border-red-500/40 bg-red-950/20 text-red-400 font-mono text-xs flex items-center space-x-2">
+            <div className="p-3.5 rounded-xl border border-red-500/40 bg-red-950/30 text-red-300 text-xs flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>Network Radar degraded: {error}</span>
             </div>
           )}
 
+          {/* Dual-Stream Speed Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Stream 1: True Physical Bandwidth */}
-            <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60">
+            <div className="hud-card hud-card-interactive p-5">
               <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center space-x-2 text-xs font-mono text-luminex-accent font-bold">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#00ff88]">
                   <Network className="w-4 h-4" />
                   <span>TRUE PHYSICAL BANDWIDTH</span>
                 </div>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-luminex-accent/50 text-luminex-accent">
-                  PRIMARY INTERNET
-                </span>
+                <Badge variant="success">PRIMARY NIC</Badge>
               </div>
-              <p className="text-[11px] font-mono text-luminex-textMuted mb-4">
-                Ethernet & Wi-Fi hardware NICs only. Split-tunnel and direct traffic counted once.
+              <p className="text-xs text-luminex-textMuted mb-4">
+                Ethernet &amp; Wi-Fi hardware adapters only. Split-tunnel and direct traffic counted once.
               </p>
 
-              <div className="grid grid-cols-2 gap-4 mb-4 font-mono">
-                <div className="p-3 rounded border border-luminex-border/40 bg-black/40">
-                  <div className="flex items-center space-x-1.5 text-luminex-textMuted text-xs mb-1">
-                    <ArrowDownCircle className="w-3.5 h-3.5 text-luminex-accent" />
+              <div className="grid grid-cols-2 gap-3 numeric">
+                <div className="p-3.5 rounded-xl border border-emerald-500/20 bg-[#05080d]/70">
+                  <div className="flex items-center gap-1.5 text-luminex-textMuted text-[11px] mb-1">
+                    <ArrowDownCircle className="w-3.5 h-3.5 text-[#00ff88]" />
                     <span>DOWNLOAD</span>
                   </div>
-                  <div className="text-lg font-bold text-luminex-accent">
+                  <div className="text-lg font-bold text-[#00ff88]">
                     {formatRate(snapshot?.physical_speed.down_bytes_sec ?? 0)}
                   </div>
                 </div>
 
-                <div className="p-3 rounded border border-luminex-border/40 bg-black/40">
-                  <div className="flex items-center space-x-1.5 text-luminex-textMuted text-xs mb-1">
-                    <ArrowUpCircle className="w-3.5 h-3.5 text-luminex-neonOrange" />
+                <div className="p-3.5 rounded-xl border border-cyan-500/20 bg-[#05080d]/70">
+                  <div className="flex items-center gap-1.5 text-luminex-textMuted text-[11px] mb-1">
+                    <ArrowUpCircle className="w-3.5 h-3.5 text-cyan-400" />
                     <span>UPLOAD</span>
                   </div>
-                  <div className="text-lg font-bold text-luminex-neonOrange">
+                  <div className="text-lg font-bold text-cyan-300">
                     {formatRate(snapshot?.physical_speed.up_bytes_sec ?? 0)}
                   </div>
                 </div>
               </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="flex flex-col items-center">
-                  <span className="text-[10px] font-mono text-luminex-textMuted mb-1 self-start">
-                    60s DOWNLOAD
-                  </span>
-                  <Sparkline data={physDownHistory} width={160} height={36} />
-                </div>
-                <div className="flex flex-col items-center">
-                  <span className="text-[10px] font-mono text-luminex-textMuted mb-1 self-start">
-                    60s UPLOAD
-                  </span>
-                  <Sparkline
-                    data={physUpHistory}
-                    color="var(--luminex-neonOrange)"
-                    width={160}
-                    height={36}
-                  />
-                </div>
-              </div>
             </div>
 
-            {/* Stream 2: Tunnel / VPN Stream */}
-            <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60">
+            <div className="hud-card hud-card-interactive p-5">
               <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center space-x-2 text-xs font-mono text-luminex-neonOrange font-bold">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
                   <Server className="w-4 h-4" />
                   <span>TUNNEL / VPN STREAM</span>
                 </div>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-luminex-neonOrange/50 text-luminex-neonOrange">
-                  ISOLATED (NOT SUMMED)
-                </span>
+                <Badge variant="warning">ISOLATED</Badge>
               </div>
-              <p className="text-[11px] font-mono text-luminex-textMuted mb-4">
-                Encrypted tunnel interfaces (NetMod, Wintun, WireGuard). Shown for verification.
+              <p className="text-xs text-luminex-textMuted mb-4">
+                Encrypted tunnel interfaces (NetMod, Wintun, WireGuard). Isolated from physical totals.
               </p>
 
-              <div className="grid grid-cols-2 gap-4 mb-4 font-mono">
-                <div className="p-3 rounded border border-luminex-border/40 bg-black/40">
-                  <div className="flex items-center space-x-1.5 text-luminex-textMuted text-xs mb-1">
-                    <ArrowDownCircle className="w-3.5 h-3.5 text-luminex-neonOrange" />
+              <div className="grid grid-cols-2 gap-3 numeric">
+                <div className="p-3.5 rounded-xl border border-amber-500/20 bg-[#05080d]/70">
+                  <div className="flex items-center gap-1.5 text-luminex-textMuted text-[11px] mb-1">
+                    <ArrowDownCircle className="w-3.5 h-3.5 text-amber-400" />
                     <span>TUNNEL IN</span>
                   </div>
-                  <div className="text-lg font-bold text-luminex-neonOrange">
+                  <div className="text-lg font-bold text-amber-300">
                     {formatRate(snapshot?.tunnel_speed.down_bytes_sec ?? 0)}
                   </div>
                 </div>
 
-                <div className="p-3 rounded border border-luminex-border/40 bg-black/40">
-                  <div className="flex items-center space-x-1.5 text-luminex-textMuted text-xs mb-1">
-                    <ArrowUpCircle className="w-3.5 h-3.5 text-yellow-400" />
+                <div className="p-3.5 rounded-xl border border-amber-500/20 bg-[#05080d]/70">
+                  <div className="flex items-center gap-1.5 text-luminex-textMuted text-[11px] mb-1">
+                    <ArrowUpCircle className="w-3.5 h-3.5 text-amber-300" />
                     <span>TUNNEL OUT</span>
                   </div>
-                  <div className="text-lg font-bold text-yellow-400">
+                  <div className="text-lg font-bold text-amber-200">
                     {formatRate(snapshot?.tunnel_speed.up_bytes_sec ?? 0)}
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
 
-              <div className="flex flex-col items-center">
-                <span className="text-[10px] font-mono text-luminex-textMuted mb-1 self-start">
-                  60s TUNNEL TRAFFIC SPEED
+          {/* 60-Second Dual-Stream Neon Area Chart */}
+          <div className="hud-card p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 className="text-sm font-semibold text-luminex-text">
+                  60-Second Dual-Stream Throughput (KB/s)
+                </h3>
+                <p className="text-[11px] text-luminex-textMuted">
+                  Physical Download vs. Physical Upload vs. Isolated VPN Tunnel
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-[11px] text-luminex-textMuted">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#00ff88]" /> Physical Down
                 </span>
-                <Sparkline
-                  data={tunDownHistory}
-                  color="var(--luminex-neonOrange)"
-                  width={340}
-                  height={40}
-                />
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#06b6d4]" /> Physical Up
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#f59e0b]" /> VPN Tunnel
+                </span>
               </div>
             </div>
+            <NeonAreaChart
+              data={throughputSeries}
+              xKey="tick"
+              height={200}
+              valueFormatter={(val) => `${Number(val).toFixed(1)} KB/s`}
+              series={[
+                { key: "physDown", label: "Physical Down", color: "#00ff88" },
+                { key: "physUp", label: "Physical Up", color: "#06b6d4" },
+                { key: "tunnelDown", label: "VPN Tunnel Down", color: "#f59e0b" },
+              ]}
+            />
           </div>
 
           {/* Today's Transferred Data Summary */}
           {dailyUsage && (
-            <div className="p-4 rounded-lg border border-luminex-border bg-luminex-surface/60 font-mono text-xs">
-              <div className="flex items-center justify-between mb-3 text-luminex-text font-bold">
-                <span>TODAY&apos;S TOTAL USAGE LOG ({dailyUsage.date})</span>
-                <span className="text-[11px] text-luminex-textMuted font-normal">
-                  Persisted to SQLite (network_daily_usage)
+            <div className="hud-card p-5 text-xs">
+              <div className="flex items-center justify-between mb-3">
+                <span className="font-bold text-luminex-text uppercase tracking-wider">
+                  Today&apos;s Total Usage Log ({dailyUsage.date})
+                </span>
+                <span className="text-[11px] text-luminex-textMuted numeric">
+                  SQLite · network_daily_usage
                 </span>
               </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="p-2.5 rounded border border-luminex-border/40 bg-black/40">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 numeric">
+                <div className="p-3 rounded-xl border border-emerald-500/15 bg-[#05080d]/60">
                   <div className="text-[10px] text-luminex-textMuted">PHYSICAL DOWNLOAD</div>
-                  <div className="text-sm font-bold text-luminex-accent mt-0.5">
+                  <div className="text-sm font-bold text-[#00ff88] mt-1">
                     {formatBytes(dailyUsage.physical_in_bytes)}
                   </div>
                 </div>
-                <div className="p-2.5 rounded border border-luminex-border/40 bg-black/40">
+                <div className="p-3 rounded-xl border border-cyan-500/15 bg-[#05080d]/60">
                   <div className="text-[10px] text-luminex-textMuted">PHYSICAL UPLOAD</div>
-                  <div className="text-sm font-bold text-luminex-accent mt-0.5">
+                  <div className="text-sm font-bold text-cyan-300 mt-1">
                     {formatBytes(dailyUsage.physical_out_bytes)}
                   </div>
                 </div>
-                <div className="p-2.5 rounded border border-luminex-border/40 bg-black/40">
+                <div className="p-3 rounded-xl border border-amber-500/15 bg-[#05080d]/60">
                   <div className="text-[10px] text-luminex-textMuted">TUNNEL DOWNLOAD</div>
-                  <div className="text-sm font-bold text-luminex-neonOrange mt-0.5">
+                  <div className="text-sm font-bold text-amber-300 mt-1">
                     {formatBytes(dailyUsage.tunnel_in_bytes)}
                   </div>
                 </div>
-                <div className="p-2.5 rounded border border-luminex-border/40 bg-black/40">
+                <div className="p-3 rounded-xl border border-amber-500/15 bg-[#05080d]/60">
                   <div className="text-[10px] text-luminex-textMuted">TUNNEL UPLOAD</div>
-                  <div className="text-sm font-bold text-luminex-neonOrange mt-0.5">
+                  <div className="text-sm font-bold text-amber-200 mt-1">
                     {formatBytes(dailyUsage.tunnel_out_bytes)}
                   </div>
                 </div>
@@ -319,53 +302,49 @@ export const NetworkView: React.FC = () => {
           )}
 
           {/* Detected Adapters Table */}
-          <div className="p-4 rounded-lg border border-luminex-border bg-luminex-surface/60">
-            <h3 className="font-mono text-xs font-bold text-luminex-accent mb-3 tracking-wider">
-              DETECTED NETWORK INTERFACES ({snapshot?.adapters.length ?? 0})
+          <div className="hud-card p-5">
+            <h3 className="text-xs font-bold text-[#00ff88] uppercase tracking-wider mb-3">
+              Detected Network Interfaces ({snapshot?.adapters.length ?? 0})
             </h3>
             <div className="overflow-x-auto">
-              <table className="w-full text-left font-mono text-xs">
+              <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-luminex-border/50 text-luminex-textMuted text-[11px]">
-                    <th className="pb-2">ADAPTER NAME</th>
-                    <th className="pb-2">DESCRIPTION</th>
-                    <th className="pb-2">CLASSIFICATION</th>
-                    <th className="pb-2">STATUS</th>
-                    <th className="pb-2 text-right">TOTAL IN</th>
-                    <th className="pb-2 text-right">TOTAL OUT</th>
+                  <tr className="border-b border-emerald-500/20 text-luminex-textMuted text-[11px] uppercase">
+                    <th className="pb-2.5">Adapter Name</th>
+                    <th className="pb-2.5">Description</th>
+                    <th className="pb-2.5">Classification</th>
+                    <th className="pb-2.5">Status</th>
+                    <th className="pb-2.5 text-right">Total In</th>
+                    <th className="pb-2.5 text-right">Total Out</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-luminex-border/20 text-[11px]">
+                <tbody className="divide-y divide-emerald-500/10 text-[12px]">
                   {snapshot?.adapters.map((ad) => {
                     const badge = classBadge(ad.adapter_class);
                     return (
-                      <tr key={ad.guid} className="hover:bg-luminex-surface/80">
-                        <td className="py-2.5 font-bold text-luminex-text">{ad.name}</td>
+                      <tr key={ad.guid} className="hover:bg-luminex-panelHover/60">
+                        <td className="py-2.5 font-semibold text-luminex-text">{ad.name}</td>
                         <td className="py-2.5 text-luminex-textMuted truncate max-w-xs">
                           {ad.description}
                         </td>
                         <td className="py-2.5">
-                          <span
-                            className={`px-2 py-0.5 rounded border text-[10px] font-bold ${badge.color}`}
-                          >
-                            {badge.label}
-                          </span>
+                          <Badge variant={badge.variant}>{badge.label}</Badge>
                         </td>
-                        <td className="py-2.5">
+                        <td className="py-2.5 numeric">
                           <span
                             className={
                               ad.oper_status === 1
-                                ? "text-luminex-accent font-bold"
+                                ? "text-[#00ff88] font-bold"
                                 : "text-luminex-textMuted"
                             }
                           >
                             {ad.oper_status === 1 ? "UP" : "DOWN"}
                           </span>
                         </td>
-                        <td className="py-2.5 text-right text-luminex-text">
+                        <td className="py-2.5 text-right text-luminex-text numeric">
                           {formatBytes(ad.in_octets)}
                         </td>
-                        <td className="py-2.5 text-right text-luminex-text">
+                        <td className="py-2.5 text-right text-luminex-text numeric">
                           {formatBytes(ad.out_octets)}
                         </td>
                       </tr>

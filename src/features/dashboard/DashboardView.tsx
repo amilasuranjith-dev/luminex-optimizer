@@ -1,46 +1,22 @@
-import React, { useEffect, useState } from "react";
-import { SvgGauge } from "../../components/SvgGauge";
-import { Sparkline } from "../../components/Sparkline";
+import React, { useEffect, useMemo } from "react";
+import { RadialGaugeMeter, NeonAreaChart } from "../../components/charts";
 import { useTelemetryStore } from "../../store/telemetryStore";
 import { useSettingsStore } from "../../store/settingsStore";
+import { Badge } from "../../components/ui/Badge";
 import {
-  Zap,
   Activity,
-  Bug,
-  RefreshCw,
   Cpu,
   Flame,
+  Gauge,
+  MemoryStick,
   PowerOff,
   AlertTriangle,
 } from "lucide-react";
-import type { ModuleHealth } from "../../bindings/ModuleHealth";
 
 export const DashboardView: React.FC = () => {
   const { settings, updateSetting } = useSettingsStore();
   const { snapshot, history, loading, error, fetchSnapshot, fetchHistory } =
     useTelemetryStore();
-
-  const [memoryBytes, setMemoryBytes] = useState<number>(24 * 1024 * 1024);
-  const [dummyHealth, setDummyHealth] = useState<ModuleHealth>("Running");
-  const [faultStatus, setFaultStatus] = useState<string>("");
-
-  const refreshBaseline = async () => {
-    try {
-      if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
-        const { invoke } = await import("@tauri-apps/api/core");
-        const bytes = await invoke<number>("get_memory_baseline");
-        setMemoryBytes(bytes);
-
-        const healths = await invoke<[string, ModuleHealth][]>("get_modules_health");
-        const dummy = healths.find(([id]) => id === "dummy_test");
-        if (dummy) {
-          setDummyHealth(dummy[1]);
-        }
-      }
-    } catch {
-      // Fallback
-    }
-  };
 
   useEffect(() => {
     if (settings.enable_telemetry) {
@@ -53,76 +29,69 @@ export const DashboardView: React.FC = () => {
     }
   }, [settings.enable_telemetry, fetchSnapshot, fetchHistory]);
 
-  useEffect(() => {
-    void refreshBaseline();
-    const interval = setInterval(() => {
-      void refreshBaseline();
-    }, 2500);
-    return () => clearInterval(interval);
-  }, []);
-
-  const handleInjectFault = async () => {
-    setFaultStatus("Injecting fault into dummy task...");
-    try {
-      if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
-        const { invoke } = await import("@tauri-apps/api/core");
-        await invoke("trigger_fault_injection");
-      }
-      setTimeout(() => {
-        void refreshBaseline();
-        setFaultStatus("Fault captured and isolated by Tokio supervisor.");
-      }, 300);
-    } catch {
-      setFaultStatus("Fault injection failed.");
-    }
-  };
-
-  const memMb = Math.round((memoryBytes / (1024 * 1024)) * 10) / 10;
-  const memPct = Math.min(100, Math.round((memMb / 60) * 100));
-
-  const formatHealth = (health: ModuleHealth): { text: string; color: string } => {
-    if (health === "Running")
-      return { text: "Running", color: "text-luminex-accent border-luminex-accent" };
-    if (health === "Disabled")
-      return { text: "Disabled", color: "text-luminex-textMuted border-luminex-border" };
-    if (health === "Starting")
-      return { text: "Starting", color: "text-yellow-400 border-yellow-400" };
-    if (typeof health === "object" && "Degraded" in health) {
-      return { text: `Degraded: ${health.Degraded}`, color: "text-amber-400 border-amber-400" };
-    }
-    if (typeof health === "object" && "Failed" in health) {
-      return { text: `Failed: ${health.Failed}`, color: "text-red-400 border-red-400" };
-    }
-    return { text: "Unknown", color: "text-luminex-textMuted border-luminex-border" };
-  };
-
-  const healthBadge = formatHealth(dummyHealth);
-
-  // Sparkline point arrays
-  const cpuHistory = history.map((h) => h.cpu_memory.cpu_usage_pct);
-  const ramHistory = history.map((h) => h.cpu_memory.ram_usage_pct);
-  const gpuHistory = history.map((h) => h.gpu.engine_usage_pct);
-
   const formatGb = (bytes: number) => (bytes / (1024 * 1024 * 1024)).toFixed(1);
+
+  const areaData = useMemo(() => {
+    const bounded = history.slice(-60);
+    return bounded.map((h, idx) => ({
+      tick: `-${bounded.length - idx}s`,
+      cpu: Math.round(h.cpu_memory.cpu_usage_pct * 10) / 10,
+      ram: Math.round(h.cpu_memory.ram_usage_pct * 10) / 10,
+      gpu: Math.round(h.gpu.engine_usage_pct * 10) / 10,
+    }));
+  }, [history]);
+
+  const cpuPct = snapshot ? Math.round(snapshot.cpu_memory.cpu_usage_pct) : 0;
+  const ramPct = snapshot ? Math.round(snapshot.cpu_memory.ram_usage_pct) : 0;
+  const gpuPct = snapshot ? Math.round(snapshot.gpu.engine_usage_pct) : 0;
+  const cpuTemp = snapshot?.thermals.cpu_temp_celsius ?? null;
+  const gpuTemp = snapshot?.thermals.gpu_temp_celsius ?? null;
 
   return (
     <div className="space-y-6">
+      {/* HUD Top Header */}
+      <div className="hud-card p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl border border-emerald-400/35 bg-emerald-500/10 shadow-glow grid place-items-center">
+            <Gauge className="w-5 h-5 text-[#00ff88]" aria-hidden="true" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold tracking-tight text-luminex-text">
+              Hardware Telemetry HUD
+            </h2>
+            <p className="text-xs text-luminex-textMuted">
+              Live 1s native Rust sensor feed · CPU, RAM, GPU &amp; Thermal monitors
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant={settings.enable_telemetry ? "success" : "secondary"}>
+            {settings.enable_telemetry ? "LIVE 1Hz STREAM" : "SAMPLER STOPPED"}
+          </Badge>
+          {snapshot && (
+            <Badge variant="cyan" className="numeric">
+              {snapshot.gpu.vendor} ({snapshot.gpu.source})
+            </Badge>
+          )}
+        </div>
+      </div>
+
       {/* Telemetry Kill-Switch Disabled State */}
       {!settings.enable_telemetry ? (
-        <div className="p-8 rounded-lg border border-luminex-border bg-luminex-surface/40 flex flex-col items-center justify-center text-center space-y-4">
+        <div className="hud-card p-10 flex flex-col items-center justify-center text-center space-y-4">
           <PowerOff className="w-10 h-10 text-luminex-textMuted" />
           <div>
-            <h3 className="font-mono text-sm font-bold text-luminex-text">
+            <h3 className="text-sm font-bold text-luminex-text">
               Hardware telemetry is disabled
             </h3>
-            <p className="font-mono text-xs text-luminex-textMuted mt-1 max-w-md">
+            <p className="text-xs text-luminex-textMuted mt-1 max-w-md">
               The telemetry sampler thread has been stopped and all channel resources released.
               Background CPU consumption is 0%.
             </p>
           </div>
           <button
             onClick={() => void updateSetting("enable_telemetry", "true")}
-            className="px-4 py-2 rounded bg-luminex-accent text-black font-mono font-bold text-xs hover:opacity-90 transition-opacity"
+            className="px-4 py-2 rounded-lg bg-[#00ff88] text-[#04110b] font-semibold text-xs hover:opacity-90 shadow-glow"
           >
             Enable telemetry
           </button>
@@ -133,182 +102,159 @@ export const DashboardView: React.FC = () => {
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="p-6 rounded-lg border border-luminex-border bg-luminex-surface/40 animate-pulse flex flex-col items-center space-y-3"
+              className="hud-card p-6 flex flex-col items-center space-y-3"
             >
-              <div className="w-24 h-24 rounded-full border-4 border-luminex-border/30" />
-              <div className="h-4 w-28 bg-luminex-border/30 rounded" />
-              <div className="h-3 w-16 bg-luminex-border/20 rounded" />
+              <div className="w-32 h-32 rounded-full skeleton" />
+              <div className="h-4 w-28 skeleton rounded" />
+              <div className="h-3 w-20 skeleton rounded" />
             </div>
           ))}
         </div>
       ) : (
-        /* Live Hardware Gauges + Sparklines */
-        <div className="space-y-4">
+        <div className="space-y-5">
           {error && (
-            <div className="p-3 rounded border border-red-500/40 bg-red-950/20 text-red-400 font-mono text-xs flex items-center space-x-2">
+            <div className="p-3.5 rounded-xl border border-red-500/40 bg-red-950/30 text-red-300 text-xs flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>Telemetry degraded: {error}</span>
             </div>
           )}
 
+          {/* Primary Bento Grid — 3 Gaming Speedometer Gauges */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* CPU Live Gauge Card */}
-            <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60 flex flex-col items-center">
-              <SvgGauge
-                label="CPU utilization"
-                value={Math.round(snapshot?.cpu_memory.cpu_usage_pct ?? 0)}
-                unit="%"
-                subtext="1 s poll rate"
-              />
-              <div className="mt-4 w-full flex flex-col items-center">
-                <span className="text-[10px] font-mono text-luminex-textMuted mb-1 self-start">
-                  Last 60 seconds
+            <div className="hud-card hud-card-interactive p-5 flex flex-col items-center">
+              <div className="w-full flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-luminex-textMuted flex items-center gap-1.5">
+                  <Cpu className="w-3.5 h-3.5 text-[#00ff88]" />
+                  CPU utilization
                 </span>
-                <Sparkline data={cpuHistory} max={100} width={200} height={32} />
+                <Badge variant="success" className="numeric">
+                  1s poll
+                </Badge>
               </div>
+              <RadialGaugeMeter
+                value={cpuPct}
+                label="CPU Load"
+                sublabel="Processor"
+                accentColor="#00ff88"
+              />
             </div>
 
-            {/* RAM Live Gauge Card */}
-            <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60 flex flex-col items-center">
-              <SvgGauge
-                label="System memory"
-                value={Math.round(snapshot?.cpu_memory.ram_usage_pct ?? 0)}
-                unit="%"
-                subtext={`${formatGb(snapshot?.cpu_memory.ram_used_bytes ?? 0)} GB / ${formatGb(
-                  snapshot?.cpu_memory.ram_total_bytes ?? 0
-                )} GB`}
-              />
-              <div className="mt-4 w-full flex flex-col items-center">
-                <span className="text-[10px] font-mono text-luminex-textMuted mb-1 self-start">
-                  Last 60 seconds
+            <div className="hud-card hud-card-interactive p-5 flex flex-col items-center">
+              <div className="w-full flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-luminex-textMuted flex items-center gap-1.5">
+                  <MemoryStick className="w-3.5 h-3.5 text-[#10b981]" />
+                  System memory
                 </span>
-                <Sparkline data={ramHistory} max={100} width={200} height={32} />
+                <span className="text-[11px] text-luminex-textMuted numeric">
+                  {formatGb(snapshot?.cpu_memory.ram_used_bytes ?? 0)} /{" "}
+                  {formatGb(snapshot?.cpu_memory.ram_total_bytes ?? 0)} GB
+                </span>
               </div>
+              <RadialGaugeMeter
+                value={ramPct}
+                label="RAM Used"
+                sublabel={`${formatGb(snapshot?.cpu_memory.ram_used_bytes ?? 0)} GB`}
+                accentColor="#10b981"
+              />
             </div>
 
-            {/* GPU Live Gauge Card */}
-            <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60 flex flex-col items-center">
-              <SvgGauge
-                label="GPU usage"
-                value={Math.round(snapshot?.gpu.engine_usage_pct ?? 0)}
-                unit="%"
-                subtext={`${snapshot?.gpu.vendor ?? "Generic Display"} (${snapshot?.gpu.source ?? "PDH"})`}
-              />
-              <div className="mt-4 w-full flex flex-col items-center">
-                <span className="text-[10px] font-mono text-luminex-textMuted mb-1 self-start">
-                  Last 60 seconds
+            <div className="hud-card hud-card-interactive p-5 flex flex-col items-center">
+              <div className="w-full flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-luminex-textMuted flex items-center gap-1.5">
+                  <Activity className="w-3.5 h-3.5 text-[#06b6d4]" />
+                  GPU usage
                 </span>
-                <Sparkline data={gpuHistory} max={100} width={200} height={32} />
+                <span className="text-[11px] text-cyan-300 numeric">
+                  {snapshot?.gpu.source ?? "PDH"}
+                </span>
               </div>
+              <RadialGaugeMeter
+                value={gpuPct}
+                label="GPU Engine"
+                sublabel={snapshot?.gpu.vendor ?? "Display"}
+                accentColor="#06b6d4"
+              />
             </div>
           </div>
 
-          {/* Thermal Metrics with Honest Labelling */}
-          <div className="p-4 rounded-lg border border-luminex-border bg-luminex-surface/60">
-            <div className="flex items-center space-x-2 text-xs font-mono text-luminex-accent mb-3">
-              <Flame className="w-4 h-4" />
-              <span className="font-bold">Hardware temperatures</span>
-              <span className="text-[10px] text-luminex-textMuted font-normal">
-                (Honest labelling: no synthetic temps or unverified kernel drivers)
-              </span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs">
-              <div className="p-3 rounded border border-luminex-border/40 bg-black/40 flex items-center justify-between">
+          {/* 60-Second Real-Time Telemetry Area Chart + Thermal Gauges */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="hud-card p-5 lg:col-span-2">
+              <div className="flex items-center justify-between mb-4">
                 <div>
-                  <div className="text-luminex-text font-bold flex items-center space-x-1.5">
-                    <Cpu className="w-3.5 h-3.5 text-luminex-accent" />
-                    <span>CPU temperature</span>
-                  </div>
-                  <div className="text-[10px] text-luminex-textMuted mt-0.5">
-                    Source: {snapshot?.thermals.cpu_temp_label ?? "N/A"}
-                  </div>
+                  <h3 className="text-sm font-semibold text-luminex-text">
+                    60-Second System Load Telemetry
+                  </h3>
+                  <p className="text-[11px] text-luminex-textMuted">
+                    Bounded 60-point ring buffer · hover for exact per-second percentages
+                  </p>
                 </div>
-                <span className="text-sm font-bold text-luminex-accent">
-                  {snapshot?.thermals.cpu_temp_celsius != null
-                    ? `${Math.round(snapshot.thermals.cpu_temp_celsius)}°C`
-                    : "N/A"}
-                </span>
+                <div className="flex items-center gap-3 text-[11px] text-luminex-textMuted">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[#00ff88]" /> CPU
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[#10b981]" /> RAM
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[#06b6d4]" /> GPU
+                  </span>
+                </div>
+              </div>
+              <NeonAreaChart
+                data={areaData}
+                xKey="tick"
+                yDomain={[0, 100]}
+                height={210}
+                valueFormatter={(val) => `${Number(val).toFixed(1)}%`}
+                series={[
+                  { key: "cpu", label: "CPU Load", color: "#00ff88" },
+                  { key: "ram", label: "RAM Used", color: "#10b981" },
+                  { key: "gpu", label: "GPU Engine", color: "#06b6d4" },
+                ]}
+              />
+            </div>
+
+            {/* Hardware Temperatures Card */}
+            <div className="hud-card p-5 flex flex-col justify-between">
+              <div className="mb-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-luminex-text">
+                  <Flame className="w-4 h-4 text-[#00ff88]" />
+                  <span>Hardware temperatures</span>
+                </div>
+                <p className="text-[11px] text-luminex-textMuted mt-0.5">
+                  Honest sensor labelling · no fabricated readings or kernel drivers
+                </p>
               </div>
 
-              <div className="p-3 rounded border border-luminex-border/40 bg-black/40 flex items-center justify-between">
-                <div>
-                  <div className="text-luminex-text font-bold flex items-center space-x-1.5">
-                    <Activity className="w-3.5 h-3.5 text-luminex-accent" />
-                    <span>GPU temperature</span>
-                  </div>
-                  <div className="text-[10px] text-luminex-textMuted mt-0.5">
-                    Source: {snapshot?.thermals.gpu_temp_label ?? "N/A"}
-                  </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex flex-col items-center rounded-xl border border-emerald-500/15 bg-[#05080d]/60 p-2">
+                  <RadialGaugeMeter
+                    value={cpuTemp}
+                    max={105}
+                    unit="°C"
+                    label="CPU Temp"
+                    sublabel={snapshot?.thermals.cpu_temp_label ?? "Unavailable"}
+                    accentColor="#00ff88"
+                    size={126}
+                  />
                 </div>
-                <span className="text-sm font-bold text-luminex-accent">
-                  {snapshot?.thermals.gpu_temp_celsius != null
-                    ? `${Math.round(snapshot.thermals.gpu_temp_celsius)}°C`
-                    : "N/A"}
-                </span>
+                <div className="flex flex-col items-center rounded-xl border border-emerald-500/15 bg-[#05080d]/60 p-2">
+                  <RadialGaugeMeter
+                    value={gpuTemp}
+                    max={100}
+                    unit="°C"
+                    label="GPU Temp"
+                    sublabel={snapshot?.thermals.gpu_temp_label ?? "Unavailable"}
+                    accentColor="#06b6d4"
+                    size={126}
+                  />
+                </div>
               </div>
             </div>
           </div>
         </div>
       )}
-
-      {/* S00 Verification Baseline Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Memory Baseline Spike Card */}
-        <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60">
-          <div className="flex items-center space-x-2 text-xs font-mono text-luminex-accent mb-3">
-            <Activity className="w-4 h-4" />
-            <span className="font-bold">Memory baseline</span>
-          </div>
-          <p className="text-xs text-luminex-textMuted font-mono mb-4">
-            Private working set baseline tracked via Win32 GetProcessMemoryInfo. Target is &le; 35 MB
-            in active mode and &le; 20 MB when minimized to system tray.
-          </p>
-          <div className="flex items-center justify-between p-3 rounded border border-luminex-border/40 bg-black/40 font-mono text-xs">
-            <span className="text-luminex-textMuted">Current working set</span>
-            <span className="text-luminex-accent font-bold">{memMb} MB</span>
-            <span className="text-luminex-textMuted text-[10px]">({memPct}% of 60MB limit)</span>
-          </div>
-        </div>
-
-        {/* Fault Injection & Supervisor Proof Card */}
-        <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60">
-          <div className="flex items-center space-x-2 text-xs font-mono text-luminex-accent mb-3">
-            <Bug className="w-4 h-4" />
-            <span className="font-bold">Supervisor health check</span>
-          </div>
-          <p className="text-xs text-luminex-textMuted font-mono mb-3">
-            Demonstrates Tokio supervisor panic containment. Injected errors in child modules degrade
-            health without terminating the application.
-          </p>
-          <div className="flex items-center justify-between p-3 rounded border border-luminex-border/40 bg-black/40 font-mono text-xs mb-3">
-            <span className="text-luminex-textMuted">Module status</span>
-            <span className={`px-2 py-0.5 rounded border text-[11px] font-bold ${healthBadge.color}`}>
-              {healthBadge.text}
-            </span>
-          </div>
-          <div className="flex items-center space-x-3">
-            <button
-              onClick={() => void handleInjectFault()}
-              className="flex items-center space-x-2 px-3 py-1.5 rounded border border-luminex-border bg-luminex-surface hover:border-luminex-accent text-xs font-mono text-luminex-text transition-all"
-            >
-              <Zap className="w-3.5 h-3.5 text-luminex-accent" />
-              <span>Test fault handling</span>
-            </button>
-            <button
-              onClick={() => void refreshBaseline()}
-              className="p-1.5 rounded border border-luminex-border hover:border-luminex-accent text-luminex-textMuted hover:text-luminex-text"
-              aria-label="Refresh"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          {faultStatus && (
-            <p className="text-[11px] font-mono text-luminex-accent mt-2 animate-pulse">
-              {faultStatus}
-            </p>
-          )}
-        </div>
-      </div>
     </div>
   );
 };

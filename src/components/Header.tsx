@@ -1,10 +1,7 @@
 import React from "react";
-import { Maximize2, Minus, Moon, Monitor, ShieldCheck, Sun, X } from "lucide-react";
-import { useThemeStore } from "../store/themeStore";
+import { Maximize2, Minus, ShieldCheck, X } from "lucide-react";
 
 export const Header: React.FC = () => {
-  const { theme, resolvedTheme, toggleTheme } = useThemeStore();
-
   const handleWindowAction = async (action: "minimize" | "maximize" | "close") => {
     if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
       return;
@@ -20,44 +17,37 @@ export const Header: React.FC = () => {
     }
   };
 
-  const ThemeIcon = theme === "system" ? Monitor : resolvedTheme === "dark" ? Moon : Sun;
-
   return (
     <header
       data-tauri-drag-region
-      className="h-14 shrink-0 border-b border-luminex-border bg-luminex-surface/80 backdrop-blur-xl flex items-center justify-between pl-7"
+      className="h-14 shrink-0 border-b border-emerald-500/20 bg-[#070d16]/85 backdrop-blur-xl flex items-center justify-between pl-6"
     >
       <div data-tauri-drag-region className="flex min-w-0 items-center gap-3">
-        <div className="w-8 h-8 rounded-lg border border-luminex-border bg-luminex-accentDim flex items-center justify-center">
-          <ShieldCheck className="w-5 h-5 text-luminex-accent" aria-hidden="true" />
+        <div className="w-8 h-8 rounded-lg border border-emerald-400/35 bg-emerald-500/10 shadow-glow flex items-center justify-center">
+          <ShieldCheck className="w-5 h-5 text-[#00ff88]" aria-hidden="true" />
         </div>
         <div data-tauri-drag-region className="min-w-0">
-          <h1 className="text-sm font-semibold text-luminex-text leading-tight">
+          <h1 className="text-sm font-semibold text-luminex-text leading-tight tracking-tight">
             Luminex Optimizer
           </h1>
           <p className="text-[11px] text-luminex-textMuted truncate">
-            Developer device suite for Windows
+            Cyber-Emerald Hardware &amp; Developer Command Center
           </p>
         </div>
       </div>
 
       <div className="flex h-full items-center">
-        <button
-          onClick={toggleTheme}
-          aria-label="Toggle theme"
-          title="Toggle theme"
-          className="mr-3 flex items-center gap-2 px-3 py-1.5 rounded-lg border border-luminex-border bg-luminex-surface hover:border-luminex-accent text-xs font-medium text-luminex-text"
-        >
-          <ThemeIcon className="w-4 h-4 text-luminex-accent" aria-hidden="true" />
-          <span className="capitalize">{theme}</span>
-        </button>
+        <div className="mr-4 hidden sm:flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-[#00ff88] numeric">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#00ff88] shadow-[0_0_8px_#00ff88]" />
+          <span>HUD DARK</span>
+        </div>
 
         <button
           type="button"
           aria-label="Minimize window"
           title="Minimize"
           onClick={() => void handleWindowAction("minimize")}
-          className="h-full w-12 grid place-items-center text-luminex-textMuted hover:bg-luminex-surfaceRaised hover:text-luminex-text"
+          className="h-full w-12 grid place-items-center text-luminex-textMuted hover:bg-luminex-panelHover hover:text-luminex-text"
         >
           <Minus className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -66,7 +56,7 @@ export const Header: React.FC = () => {
           aria-label="Maximize window"
           title="Maximize"
           onClick={() => void handleWindowAction("maximize")}
-          className="h-full w-12 grid place-items-center text-luminex-textMuted hover:bg-luminex-surfaceRaised hover:text-luminex-text"
+          className="h-full w-12 grid place-items-center text-luminex-textMuted hover:bg-luminex-panelHover hover:text-luminex-text"
         >
           <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
         </button>

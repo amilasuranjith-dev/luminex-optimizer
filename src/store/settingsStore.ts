@@ -19,6 +19,7 @@ const defaultSettings: AppSettings = {
   enable_dev_toolkit: true,
   enable_analytics: true,
   enable_partitioner: false,
+  enable_ai_hub: true,
   enable_dummy_test: true,
 };
 
@@ -56,7 +57,9 @@ export const useSettingsStore = create<SettingsState>((set) => ({
         if (key === "enable_port_hunter") updated.enable_port_hunter = value === "true";
         if (key === "enable_cleaner") updated.enable_cleaner = value === "true";
         if (key === "enable_dev_toolkit") updated.enable_dev_toolkit = value === "true";
+        if (key === "enable_analytics") updated.enable_analytics = value === "true";
         if (key === "enable_partitioner") updated.enable_partitioner = value === "true";
+        if (key === "enable_ai_hub") updated.enable_ai_hub = value === "true";
         if (key === "enable_dummy_test") updated.enable_dummy_test = value === "true";
         return { settings: updated };
       });

@@ -391,3 +391,73 @@ pub async fn simulate_transfer_feasibility(
         .await
         .map_err(IpcError::from)
 }
+
+#[tauri::command]
+pub async fn list_claude_keys(
+    state: State<'_, AppState>,
+) -> Result<Vec<crate::modules::ai_hub::ClaudeKeyProfile>, IpcError> {
+    state
+        .ai_hub_module
+        .list_keys()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn upsert_claude_key(
+    input: crate::modules::ai_hub::ClaudeKeyInput,
+    state: State<'_, AppState>,
+) -> Result<crate::modules::ai_hub::ClaudeKeyProfile, IpcError> {
+    state
+        .ai_hub_module
+        .upsert_key(input)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn delete_claude_key(
+    key_id: String,
+    state: State<'_, AppState>,
+) -> Result<bool, IpcError> {
+    state
+        .ai_hub_module
+        .delete_key(&key_id)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn check_api_key_quota(
+    key_id: String,
+    state: State<'_, AppState>,
+) -> Result<crate::modules::ai_hub::ClaudeQuotaProbeResult, IpcError> {
+    state
+        .ai_hub_module
+        .check_quota(&key_id)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn activate_claude_key(
+    key_id: String,
+    state: State<'_, AppState>,
+) -> Result<crate::modules::ai_hub::ClaudeSwitchResult, IpcError> {
+    state
+        .ai_hub_module
+        .activate_key(&key_id)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn auto_switch_healthiest_claude_key(
+    state: State<'_, AppState>,
+) -> Result<crate::modules::ai_hub::ClaudeSwitchResult, IpcError> {
+    state
+        .ai_hub_module
+        .auto_switch_healthiest()
+        .await
+        .map_err(IpcError::from)
+}

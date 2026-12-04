@@ -27,6 +27,35 @@ pub struct DailyNetworkUsage {
     pub last_updated_ms: u64,
 }
 
+#[derive(Debug, Clone)]
+pub struct ClaudeKeyUpsert {
+    pub id: String,
+    pub label: String,
+    pub account_email: String,
+    pub base_url: String,
+    pub api_key: String,
+    pub default_model: String,
+    pub budget_usd: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct ClaudeKeyRow {
+    pub id: String,
+    pub label: String,
+    pub account_email: String,
+    pub base_url: String,
+    pub api_key: String,
+    pub default_model: String,
+    pub budget_usd: f64,
+    pub last_spend_usd: Option<f64>,
+    pub last_remaining_pct: Option<f64>,
+    pub last_status: String,
+    pub last_checked_ms: Option<u64>,
+    pub is_active: bool,
+    pub created_at: u64,
+    pub updated_at: u64,
+}
+
 pub enum DbWriteTask {
     SetSetting {
         key: String,
@@ -62,6 +91,40 @@ pub enum DbWriteTask {
         cleaner_days: u32,
         telemetry_days: u32,
         respond_to: SyncSender<AppResult<PruneResult>>,
+    },
+    UpsertClaudeKey {
+        id: String,
+        label: String,
+        account_email: String,
+        base_url: String,
+        api_key: String,
+        default_model: String,
+        budget_usd: f64,
+        respond_to: SyncSender<AppResult<()>>,
+    },
+    DeleteClaudeKey {
+        id: String,
+        respond_to: SyncSender<AppResult<bool>>,
+    },
+    UpdateClaudeKeyQuota {
+        id: String,
+        spend_usd: Option<f64>,
+        remaining_pct: Option<f64>,
+        status: String,
+        checked_at_ms: u64,
+        respond_to: SyncSender<AppResult<()>>,
+    },
+    SetActiveClaudeKey {
+        id: String,
+        respond_to: SyncSender<AppResult<()>>,
+    },
+    RecordClaudeSwitchAudit {
+        timestamp_ms: u64,
+        key_id: String,
+        settings_path: String,
+        backup_path: Option<String>,
+        success: bool,
+        respond_to: SyncSender<AppResult<()>>,
     },
 }
 
@@ -230,6 +293,9 @@ impl AppDb {
                                 })();
                                 let _ = respond_to.send(res);
                             }
+                            other => {
+                                Self::handle_claude_write_task(&conn, other);
+                            }
                         }
                     }
                 }
@@ -328,6 +394,43 @@ impl AppDb {
             tx.execute("PRAGMA user_version = 4", [])?;
             tx.commit()?;
             user_version = 4;
+        }
+
+        if user_version < 5 {
+            let tx = conn.transaction()?;
+            tx.execute(
+                "CREATE TABLE IF NOT EXISTS claude_api_keys (
+                    id TEXT PRIMARY KEY,
+                    label TEXT NOT NULL,
+                    account_email TEXT NOT NULL,
+                    base_url TEXT NOT NULL,
+                    api_key TEXT NOT NULL,
+                    default_model TEXT NOT NULL,
+                    budget_usd REAL NOT NULL DEFAULT 0.50,
+                    last_spend_usd REAL,
+                    last_remaining_pct REAL,
+                    last_status TEXT NOT NULL DEFAULT 'Unknown',
+                    last_checked_ms INTEGER,
+                    is_active INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )",
+                [],
+            )?;
+            tx.execute(
+                "CREATE TABLE IF NOT EXISTS claude_switch_audit (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp_ms INTEGER NOT NULL,
+                    key_id TEXT NOT NULL,
+                    settings_path TEXT NOT NULL,
+                    backup_path TEXT,
+                    success INTEGER NOT NULL
+                )",
+                [],
+            )?;
+            tx.execute("PRAGMA user_version = 5", [])?;
+            tx.commit()?;
+            user_version = 5;
         }
 
         let _ = user_version;
@@ -490,7 +593,141 @@ impl AppDb {
                     })();
                     let _ = respond_to.send(res);
                 }
+                other => {
+                    Self::handle_claude_write_task(&conn, other);
+                }
             }
+        }
+    }
+
+    fn handle_claude_write_task(conn: &Connection, task: DbWriteTask) {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+
+        match task {
+            DbWriteTask::UpsertClaudeKey {
+                id,
+                label,
+                account_email,
+                base_url,
+                api_key,
+                default_model,
+                budget_usd,
+                respond_to,
+            } => {
+                let res = conn
+                    .execute(
+                        "INSERT INTO claude_api_keys (
+                            id, label, account_email, base_url, api_key, default_model,
+                            budget_usd, last_status, is_active, created_at, updated_at
+                        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'Unknown', 0, ?8, ?8)
+                        ON CONFLICT(id) DO UPDATE SET
+                            label = excluded.label,
+                            account_email = excluded.account_email,
+                            base_url = excluded.base_url,
+                            api_key = CASE WHEN excluded.api_key = '' THEN claude_api_keys.api_key ELSE excluded.api_key END,
+                            default_model = excluded.default_model,
+                            budget_usd = excluded.budget_usd,
+                            updated_at = excluded.updated_at",
+                        rusqlite::params![
+                            id,
+                            label,
+                            account_email,
+                            base_url,
+                            api_key,
+                            default_model,
+                            budget_usd,
+                            now_ms
+                        ],
+                    )
+                    .map(|_| ())
+                    .map_err(AppError::from);
+                let _ = respond_to.send(res);
+            }
+            DbWriteTask::DeleteClaudeKey { id, respond_to } => {
+                let res = conn
+                    .execute(
+                        "DELETE FROM claude_api_keys WHERE id = ?1",
+                        rusqlite::params![id],
+                    )
+                    .map(|rows| rows > 0)
+                    .map_err(AppError::from);
+                let _ = respond_to.send(res);
+            }
+            DbWriteTask::UpdateClaudeKeyQuota {
+                id,
+                spend_usd,
+                remaining_pct,
+                status,
+                checked_at_ms,
+                respond_to,
+            } => {
+                let res = conn
+                    .execute(
+                        "UPDATE claude_api_keys
+                         SET last_spend_usd = ?2,
+                             last_remaining_pct = ?3,
+                             last_status = ?4,
+                             last_checked_ms = ?5,
+                             updated_at = ?6
+                         WHERE id = ?1",
+                        rusqlite::params![
+                            id,
+                            spend_usd,
+                            remaining_pct,
+                            status,
+                            checked_at_ms as i64,
+                            now_ms
+                        ],
+                    )
+                    .map(|_| ())
+                    .map_err(AppError::from);
+                let _ = respond_to.send(res);
+            }
+            DbWriteTask::SetActiveClaudeKey { id, respond_to } => {
+                let res = (|| -> AppResult<()> {
+                    conn.execute("UPDATE claude_api_keys SET is_active = 0", [])?;
+                    let updated = conn.execute(
+                        "UPDATE claude_api_keys SET is_active = 1, updated_at = ?2 WHERE id = ?1",
+                        rusqlite::params![id, now_ms],
+                    )?;
+                    if updated == 0 {
+                        return Err(AppError::Validation(format!(
+                            "Claude API key profile not found: {}",
+                            id
+                        )));
+                    }
+                    Ok(())
+                })();
+                let _ = respond_to.send(res);
+            }
+            DbWriteTask::RecordClaudeSwitchAudit {
+                timestamp_ms,
+                key_id,
+                settings_path,
+                backup_path,
+                success,
+                respond_to,
+            } => {
+                let res = conn
+                    .execute(
+                        "INSERT INTO claude_switch_audit (timestamp_ms, key_id, settings_path, backup_path, success)
+                         VALUES (?1, ?2, ?3, ?4, ?5)",
+                        rusqlite::params![
+                            timestamp_ms as i64,
+                            key_id,
+                            settings_path,
+                            backup_path,
+                            if success { 1 } else { 0 }
+                        ],
+                    )
+                    .map(|_| ())
+                    .map_err(AppError::from);
+                let _ = respond_to.send(res);
+            }
+            _ => {}
         }
     }
 
@@ -897,6 +1134,174 @@ impl AppDb {
             format_export_json(&summary, &net_trends, &cleaner_trends, &sys_trends).map_err(|e| {
                 AppError::Internal(format!("Failed to serialize analytics json: {}", e))
             })
+        }
+    }
+
+    pub fn upsert_claude_key(&self, item: ClaudeKeyUpsert) -> AppResult<()> {
+        let (tx, rx) = sync_channel(1);
+        self.write_tx
+            .send(DbWriteTask::UpsertClaudeKey {
+                id: item.id,
+                label: item.label,
+                account_email: item.account_email,
+                base_url: item.base_url,
+                api_key: item.api_key,
+                default_model: item.default_model,
+                budget_usd: item.budget_usd,
+                respond_to: tx,
+            })
+            .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+        rx.recv()
+            .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
+    }
+
+    pub fn delete_claude_key(&self, id: &str) -> AppResult<bool> {
+        let (tx, rx) = sync_channel(1);
+        self.write_tx
+            .send(DbWriteTask::DeleteClaudeKey {
+                id: id.to_string(),
+                respond_to: tx,
+            })
+            .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+        rx.recv()
+            .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
+    }
+
+    pub fn update_claude_key_quota(
+        &self,
+        id: &str,
+        spend_usd: Option<f64>,
+        remaining_pct: Option<f64>,
+        status: &str,
+        checked_at_ms: u64,
+    ) -> AppResult<()> {
+        let (tx, rx) = sync_channel(1);
+        self.write_tx
+            .send(DbWriteTask::UpdateClaudeKeyQuota {
+                id: id.to_string(),
+                spend_usd,
+                remaining_pct,
+                status: status.to_string(),
+                checked_at_ms,
+                respond_to: tx,
+            })
+            .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+        rx.recv()
+            .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
+    }
+
+    pub fn set_active_claude_key(&self, id: &str) -> AppResult<()> {
+        let (tx, rx) = sync_channel(1);
+        self.write_tx
+            .send(DbWriteTask::SetActiveClaudeKey {
+                id: id.to_string(),
+                respond_to: tx,
+            })
+            .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+        rx.recv()
+            .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
+    }
+
+    pub fn record_claude_switch_audit(
+        &self,
+        timestamp_ms: u64,
+        key_id: &str,
+        settings_path: &str,
+        backup_path: Option<&str>,
+        success: bool,
+    ) -> AppResult<()> {
+        let (tx, rx) = sync_channel(1);
+        self.write_tx
+            .send(DbWriteTask::RecordClaudeSwitchAudit {
+                timestamp_ms,
+                key_id: key_id.to_string(),
+                settings_path: settings_path.to_string(),
+                backup_path: backup_path.map(|s| s.to_string()),
+                success,
+                respond_to: tx,
+            })
+            .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+        rx.recv()
+            .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
+    }
+
+    pub fn list_claude_keys(&self) -> AppResult<Vec<ClaudeKeyRow>> {
+        if self.db_path.to_string_lossy() == ":memory:" {
+            return Ok(Vec::new());
+        }
+        let conn = Self::open_connection(&self.db_path)?;
+        let mut stmt = conn.prepare(
+            "SELECT id, label, account_email, base_url, api_key, default_model,
+                    budget_usd, last_spend_usd, last_remaining_pct, last_status,
+                    last_checked_ms, is_active, created_at, updated_at
+             FROM claude_api_keys
+             ORDER BY is_active DESC, created_at ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            let last_checked: Option<i64> = row.get(10)?;
+            let is_active_int: i64 = row.get(11)?;
+            let created_at: i64 = row.get(12)?;
+            let updated_at: i64 = row.get(13)?;
+            Ok(ClaudeKeyRow {
+                id: row.get(0)?,
+                label: row.get(1)?,
+                account_email: row.get(2)?,
+                base_url: row.get(3)?,
+                api_key: row.get(4)?,
+                default_model: row.get(5)?,
+                budget_usd: row.get(6)?,
+                last_spend_usd: row.get(7)?,
+                last_remaining_pct: row.get(8)?,
+                last_status: row.get(9)?,
+                last_checked_ms: last_checked.map(|v| v.max(0) as u64),
+                is_active: is_active_int != 0,
+                created_at: created_at.max(0) as u64,
+                updated_at: updated_at.max(0) as u64,
+            })
+        })?;
+        let mut results = Vec::new();
+        for item in rows {
+            results.push(item?);
+        }
+        Ok(results)
+    }
+
+    pub fn get_claude_key(&self, id: &str) -> AppResult<Option<ClaudeKeyRow>> {
+        if self.db_path.to_string_lossy() == ":memory:" {
+            return Ok(None);
+        }
+        let conn = Self::open_connection(&self.db_path)?;
+        let mut stmt = conn.prepare(
+            "SELECT id, label, account_email, base_url, api_key, default_model,
+                    budget_usd, last_spend_usd, last_remaining_pct, last_status,
+                    last_checked_ms, is_active, created_at, updated_at
+             FROM claude_api_keys
+             WHERE id = ?1",
+        )?;
+        let mut rows = stmt.query(rusqlite::params![id])?;
+        if let Some(row) = rows.next()? {
+            let last_checked: Option<i64> = row.get(10)?;
+            let is_active_int: i64 = row.get(11)?;
+            let created_at: i64 = row.get(12)?;
+            let updated_at: i64 = row.get(13)?;
+            Ok(Some(ClaudeKeyRow {
+                id: row.get(0)?,
+                label: row.get(1)?,
+                account_email: row.get(2)?,
+                base_url: row.get(3)?,
+                api_key: row.get(4)?,
+                default_model: row.get(5)?,
+                budget_usd: row.get(6)?,
+                last_spend_usd: row.get(7)?,
+                last_remaining_pct: row.get(8)?,
+                last_status: row.get(9)?,
+                last_checked_ms: last_checked.map(|v| v.max(0) as u64),
+                is_active: is_active_int != 0,
+                created_at: created_at.max(0) as u64,
+                updated_at: updated_at.max(0) as u64,
+            }))
+        } else {
+            Ok(None)
         }
     }
 }

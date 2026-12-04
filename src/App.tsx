@@ -3,6 +3,7 @@ import { Header } from "./components/Header";
 import { Navigation, TabId } from "./components/Navigation";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { DashboardView } from "./features/dashboard/DashboardView";
+import { AiHubView } from "./features/ai-hub/AiHubView";
 import { NetworkView } from "./features/network/NetworkView";
 import { PortsView } from "./features/ports/PortsView";
 import { CleanerView } from "./features/cleaner/CleanerView";
@@ -17,26 +18,20 @@ export const App: React.FC = () => {
   const syncSystemTheme = useThemeStore((state) => state.syncSystemTheme);
 
   useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
-    }
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const listener = () => syncSystemTheme();
-    media.addEventListener("change", listener);
     syncSystemTheme();
-    return () => media.removeEventListener("change", listener);
   }, [syncSystemTheme]);
 
   return (
-    <div className="min-h-screen bg-luminex-bg text-luminex-text flex font-sans selection:bg-luminex-accent selection:text-white">
+    <div className="min-h-screen hud-canvas text-luminex-text flex font-sans selection:bg-[#00ff88]/30 selection:text-[#00ff88]">
       <Navigation activeTab={activeTab} onTabChange={setActiveTab} />
 
       <div className="min-w-0 flex-1 flex flex-col">
         <Header />
 
-        <main className="flex-1 overflow-y-auto p-7 lg:p-9">
+        <main className="flex-1 overflow-y-auto p-6 lg:p-8">
           <ErrorBoundary fallbackTitle="View could not be displayed">
             {activeTab === "dashboard" && <DashboardView />}
+            {activeTab === "ai-hub" && <AiHubView />}
             {activeTab === "network" && <NetworkView />}
             {activeTab === "ports" && <PortsView />}
             {activeTab === "cleaner" && <CleanerView />}
@@ -47,9 +42,9 @@ export const App: React.FC = () => {
           </ErrorBoundary>
         </main>
 
-        <footer className="px-7 py-2.5 border-t border-luminex-border bg-luminex-surface/70 flex items-center justify-between text-[11px] text-luminex-textMuted">
-          <span>Luminex Core v0.1.0 · S09 Windows 11 UI Redesign</span>
-          <span className="numeric">Tauri 2 · strict CSP · no backend changes</span>
+        <footer className="px-6 py-2 border-t border-emerald-500/20 bg-[#060b13]/85 flex items-center justify-between text-[11px] text-luminex-textMuted">
+          <span>Luminex Optimizer v3.0 · Cyber-Emerald Gaming HUD</span>
+          <span className="numeric text-emerald-400/80">Tauri 2 · Rust Native · Strict CSP</span>
         </footer>
       </div>
     </div>

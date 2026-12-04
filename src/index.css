@@ -2,98 +2,97 @@
 @config "../tailwind.config.js";
 
 :root,
-[data-theme="light"] {
-  color-scheme: light;
-  --background: 210 40% 98%;
-  --foreground: 222 47% 11%;
-  --card: 0 0% 100%;
-  --card-foreground: 222 47% 11%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 222 47% 11%;
-  --primary: 160 84% 27%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 210 40% 96%;
-  --secondary-foreground: 222 47% 11%;
-  --muted: 210 40% 96%;
-  --muted-foreground: 215 16% 35%;
-  --accent: 160 60% 94%;
-  --accent-foreground: 160 84% 20%;
-  --destructive: 0 72% 51%;
-  --destructive-foreground: 0 0% 100%;
-  --border: 214 32% 91%;
-  --input: 214 32% 88%;
-  --ring: 160 84% 27%;
-  --color-bg: #f8fafc;
-  --color-surface: #ffffff;
-  --color-surface-raised: #f1f5f9;
-  --color-border: rgba(15, 23, 42, 0.12);
-  --color-accent: #047857;
-  --color-accent-strong: #10b981;
-  --color-accent-dim: rgba(16, 185, 129, 0.13);
-  --color-warning: #c2410c;
-  --color-warning-dim: rgba(249, 115, 22, 0.14);
-  --color-danger: #dc2626;
-  --color-text: #0f172a;
-  --color-text-muted: #475569;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06), 0 16px 32px rgba(15, 23, 42, 0.08);
-  --shadow-soft: 0 8px 24px rgba(15, 23, 42, 0.08);
-}
-
 [data-theme="dark"] {
   color-scheme: dark;
-  --background: 222 47% 7%;
+
+  /* Luminex V3 Cyber-Emerald Gaming HUD Tokens */
+  --bg-void: #05080d;
+  --bg-panel: #0a101a;
+  --bg-panel-glass: rgba(10, 16, 26, 0.85);
+  --bg-panel-hover: #101929;
+
+  --luminex-green: #00ff88;
+  --luminex-emerald: #10b981;
+  --luminex-cyan: #06b6d4;
+  --luminex-amber: #f59e0b;
+  --luminex-crimson: #ef4444;
+
+  /* shadcn/ui Chart Variables */
+  --chart-1: #00ff88;
+  --chart-2: #10b981;
+  --chart-3: #06b6d4;
+  --chart-4: #f59e0b;
+  --chart-5: #ef4444;
+
+  /* shadcn/ui Semantic Surface Tokens (HSL) */
+  --background: 218 45% 4%;
   --foreground: 210 40% 98%;
-  --card: 222 39% 11%;
+  --card: 217 44% 7%;
   --card-foreground: 210 40% 98%;
-  --popover: 222 39% 11%;
+  --popover: 217 44% 7%;
   --popover-foreground: 210 40% 98%;
-  --primary: 160 84% 39%;
-  --primary-foreground: 222 47% 7%;
-  --secondary: 217 33% 18%;
-  --secondary-foreground: 210 40% 98%;
-  --muted: 217 33% 18%;
-  --muted-foreground: 215 20% 70%;
-  --accent: 160 45% 18%;
-  --accent-foreground: 160 84% 80%;
-  --destructive: 0 62% 48%;
+  --primary: 152 100% 50%;
+  --primary-foreground: 218 45% 4%;
+  --secondary: 218 38% 12%;
+  --secondary-foreground: 210 40% 96%;
+  --muted: 218 35% 11%;
+  --muted-foreground: 215 20% 66%;
+  --accent: 156 60% 14%;
+  --accent-foreground: 152 100% 62%;
+  --destructive: 0 72% 51%;
   --destructive-foreground: 210 40% 98%;
-  --border: 217 33% 20%;
-  --input: 217 33% 24%;
-  --ring: 160 84% 50%;
-  --color-bg: #0b0f19;
-  --color-surface: #111827;
-  --color-surface-raised: #182033;
-  --color-border: rgba(226, 232, 240, 0.12);
-  --color-accent: #34d399;
-  --color-accent-strong: #10b981;
-  --color-accent-dim: rgba(16, 185, 129, 0.16);
-  --color-warning: #fb923c;
-  --color-warning-dim: rgba(249, 115, 22, 0.16);
-  --color-danger: #f87171;
-  --color-text: #f8fafc;
-  --color-text-muted: #cbd5e1;
-  --shadow-card: 0 1px 1px rgba(0, 0, 0, 0.2), 0 18px 40px rgba(0, 0, 0, 0.24);
-  --shadow-soft: 0 10px 28px rgba(0, 0, 0, 0.22);
-}
+  --border: 160 64% 32%;
+  --input: 218 32% 18%;
+  --ring: 152 100% 50%;
 
-body {
-  margin: 0;
-  font-family: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  background-color: var(--color-bg);
-  color: var(--color-text);
-  overflow-x: hidden;
-  user-select: none;
-  font-size: 14px;
-}
+  /* Legacy Luminex Token Mapping */
+  --color-bg: var(--bg-void);
+  --color-surface: var(--bg-panel);
+  --color-surface-raised: var(--bg-panel-hover);
+  --color-border: rgba(16, 185, 129, 0.2);
+  --color-border-strong: rgba(0, 255, 136, 0.45);
+  --color-accent: var(--luminex-green);
+  --color-accent-strong: var(--luminex-emerald);
+  --color-accent-dim: rgba(0, 255, 136, 0.12);
+  --color-cyan: var(--luminex-cyan);
+  --color-warning: var(--luminex-amber);
+  --color-warning-dim: rgba(245, 158, 11, 0.14);
+  --color-danger: var(--luminex-crimson);
+  --color-text: #f1f5f9;
+  --color-text-muted: #94a3b8;
 
-:root {
+  --shadow-card: 0 1px 0 rgba(0, 255, 136, 0.08) inset, 0 18px 40px rgba(0, 0, 0, 0.45);
+  --shadow-glow: 0 0 20px rgba(0, 255, 136, 0.14);
+  --shadow-soft: 0 10px 28px rgba(0, 0, 0, 0.35);
+
   --luminex-accent: var(--color-accent);
   --luminex-neonOrange: var(--color-warning);
   --luminex-primary: var(--color-accent);
 }
 
+html,
+body {
+  margin: 0;
+  background-color: var(--bg-void);
+  color: var(--color-text);
+  font-family: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow-x: hidden;
+  user-select: none;
+  font-size: 14px;
+}
+
+.hud-canvas {
+  background-color: var(--bg-void);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0, 255, 136, 0.09), transparent 60%),
+    radial-gradient(ellipse 60% 40% at 100% 100%, rgba(6, 182, 212, 0.06), transparent 55%),
+    linear-gradient(rgba(16, 185, 129, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(16, 185, 129, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
 * {
-  scrollbar-color: var(--color-border) transparent;
+  scrollbar-color: rgba(16, 185, 129, 0.3) transparent;
 }
 
 button,
@@ -110,51 +109,63 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 a:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--luminex-green);
   outline-offset: 2px;
 }
 
-.app-card {
+.app-card,
+.hud-card {
   border: 1px solid var(--color-border);
   border-radius: 14px;
-  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  background: var(--bg-panel-glass);
+  backdrop-filter: blur(20px);
   box-shadow: var(--shadow-card);
 }
 
-.bg-background { background-color: hsl(var(--background)); }
-.text-foreground { color: hsl(var(--foreground)); }
-.bg-card { background-color: hsl(var(--card)); }
-.text-card-foreground { color: hsl(var(--card-foreground)); }
-.bg-primary { background-color: hsl(var(--primary)); }
-.text-primary-foreground { color: hsl(var(--primary-foreground)); }
-.bg-secondary { background-color: hsl(var(--secondary)); }
-.text-secondary-foreground { color: hsl(var(--secondary-foreground)); }
-.bg-accent { background-color: hsl(var(--accent)); }
-.text-accent-foreground { color: hsl(var(--accent-foreground)); }
-.bg-destructive { background-color: hsl(var(--destructive)); }
-.text-destructive-foreground { color: hsl(var(--destructive-foreground)); }
-.text-muted-foreground { color: hsl(var(--muted-foreground)); }
-.border-input { border-color: hsl(var(--input)); }
-.border-border { border-color: hsl(var(--border)); }
-.ring-ring { --tw-ring-color: hsl(var(--ring)); }
-.hover\:bg-primary\/90:hover { background-color: hsl(var(--primary) / 0.9); }
-.hover\:bg-secondary\/80:hover { background-color: hsl(var(--secondary) / 0.8); }
-.hover\:bg-destructive\/90:hover { background-color: hsl(var(--destructive) / 0.9); }
-.hover\:bg-accent:hover { background-color: hsl(var(--accent)); }
-.hover\:text-accent-foreground:hover { color: hsl(var(--accent-foreground)); }
-.focus-visible\:ring-ring:focus-visible { --tw-ring-color: hsl(var(--ring)); }
+.hud-card-interactive:hover {
+  border-color: var(--color-border-strong);
+  background: rgba(16, 25, 41, 0.9);
+  box-shadow: var(--shadow-card), var(--shadow-glow);
+}
+
+.hud-glow-text {
+  text-shadow: 0 0 18px rgba(0, 255, 136, 0.35);
+}
+
+.bg-background { background-color: var(--bg-void); }
+.text-foreground { color: var(--color-text); }
+.bg-card { background-color: var(--bg-panel-glass); }
+.text-card-foreground { color: var(--color-text); }
+.bg-primary { background-color: var(--luminex-green); }
+.text-primary-foreground { color: #04110b; }
+.bg-secondary { background-color: #101929; }
+.text-secondary-foreground { color: #e2e8f0; }
+.bg-accent { background-color: rgba(0, 255, 136, 0.14); }
+.text-accent-foreground { color: #00ff88; }
+.bg-destructive { background-color: #ef4444; }
+.text-destructive-foreground { color: #ffffff; }
+.text-muted-foreground { color: var(--color-text-muted); }
+.border-input { border-color: rgba(16, 185, 129, 0.25); }
+.border-border { border-color: var(--color-border); }
+.ring-ring { --tw-ring-color: var(--luminex-green); }
+.hover\:bg-primary\/90:hover { background-color: rgba(0, 255, 136, 0.88); }
+.hover\:bg-secondary\/80:hover { background-color: rgba(16, 25, 41, 0.95); }
+.hover\:bg-destructive\/90:hover { background-color: rgba(239, 68, 68, 0.9); }
+.hover\:bg-accent:hover { background-color: rgba(0, 255, 136, 0.16); }
+.hover\:text-accent-foreground:hover { color: #00ff88; }
+.focus-visible\:ring-ring:focus-visible { --tw-ring-color: var(--luminex-green); }
 
 .numeric {
-  font-family: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-family: "Cascadia Code", "JetBrains Mono", Consolas, "SFMono-Regular", monospace;
   font-variant-numeric: tabular-nums;
 }
 
 .skeleton {
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--color-border) 42%, transparent),
-    color-mix(in srgb, var(--color-border) 20%, transparent),
-    color-mix(in srgb, var(--color-border) 42%, transparent)
+    rgba(16, 185, 129, 0.08),
+    rgba(0, 255, 136, 0.16),
+    rgba(16, 185, 129, 0.08)
   );
   background-size: 200% 100%;
   animation: skeleton-shimmer 1800ms ease-in-out infinite;

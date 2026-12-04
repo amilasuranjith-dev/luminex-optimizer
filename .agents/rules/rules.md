@@ -143,7 +143,7 @@ Do not reorder or merge slices without approval. S08 additionally requires its f
 - Never `dangerouslySetInnerHTML`, `eval`, `new Function`, or inline `javascript:` URLs. Treat process names, paths, command lines as untrusted text.
 - Selectors for Zustand state; virtualise long lists; bounded arrays for time-series (60 points).
 - Every async call handles error state and shows it. Error boundaries per feature.
-- No chart libraries; SVG per the design system.
+- Charts use `shadcn/ui` chart primitives (`ChartContainer`, `ChartTooltip`) backed by `Recharts` (and lightweight SVG where appropriate) mapped to the Luminex Cyber-Emerald CSS variables.
 
 ## 8. Destructive-Operation Rules (cleaner, kill, hosts, PATH, partition)
 

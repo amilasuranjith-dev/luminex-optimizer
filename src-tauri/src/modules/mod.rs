@@ -1,3 +1,4 @@
+pub mod ai_hub;
 pub mod analytics;
 pub mod cleaner;
 pub mod dev_toolkit;
