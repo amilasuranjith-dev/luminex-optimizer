@@ -34,7 +34,7 @@ export const App: React.FC = () => {
       <div className="min-w-0 flex-1 flex flex-col">
         <Header />
 
-        <main className="flex-1 overflow-y-auto p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto p-7 lg:p-9">
           <ErrorBoundary fallbackTitle="View could not be displayed">
             {activeTab === "dashboard" && <DashboardView />}
             {activeTab === "network" && <NetworkView />}
@@ -47,7 +47,7 @@ export const App: React.FC = () => {
           </ErrorBoundary>
         </main>
 
-        <footer className="px-6 py-2 border-t border-luminex-border bg-luminex-surface/70 flex items-center justify-between text-[11px] text-luminex-textMuted">
+        <footer className="px-7 py-2.5 border-t border-luminex-border bg-luminex-surface/70 flex items-center justify-between text-[11px] text-luminex-textMuted">
           <span>Luminex Core v0.1.0 · S09 Windows 11 UI Redesign</span>
           <span className="numeric">Tauri 2 · strict CSP · no backend changes</span>
         </footer>

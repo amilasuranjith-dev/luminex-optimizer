@@ -28,11 +28,14 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
   ];
 
   return (
-    <aside className="w-64 shrink-0 border-r border-luminex-border bg-luminex-surface/90 backdrop-blur-xl flex flex-col">
+    <aside className="w-60 shrink-0 border-r border-luminex-border bg-luminex-surface/75 backdrop-blur-xl flex flex-col">
       <div className="h-16 px-5 flex items-center border-b border-luminex-border">
-        <div className="text-sm font-semibold text-luminex-text">Workspace</div>
+        <div>
+          <div className="text-sm font-semibold tracking-tight text-luminex-text">Luminex</div>
+          <div className="text-[11px] text-luminex-textMuted">Developer workspace</div>
+        </div>
       </div>
-      <nav className="flex-1 p-3 space-y-1" aria-label="Primary">
+      <nav className="flex-1 p-3 space-y-1.5" aria-label="Primary">
       {tabs.map((tab) => {
         const Icon = tab.icon;
         const isActive = activeTab === tab.id;
@@ -42,7 +45,7 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
             key={tab.id}
             onClick={() => tab.enabled && onTabChange(tab.id)}
             disabled={!tab.enabled}
-            className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+            className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
               isActive
                 ? "text-luminex-text bg-luminex-accentDim shadow-sm"
                 : tab.enabled

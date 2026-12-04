@@ -18,3 +18,5 @@ Thumbs.db
 /.agent/
 crates/src/
 .cargo/config.toml
+docs/
+document/

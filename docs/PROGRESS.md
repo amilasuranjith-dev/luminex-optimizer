@@ -17,7 +17,12 @@ Last Updated: 2026-10-11
 | **S06** | **Analytics** | SQLite historical analytics, retention pruning, bandwidth trends, pure SVG charts | **VERIFIED** | 2026-10-10 | Gate exit 0, pure SVG charts, RFC 4180 CSV & JSON export, configurable pruning & VACUUM |
 | **S07** | **Hardening & Release** | Capabilities audit, CSP, code signing, installer packaging, 8-hour soak test | **VERIFIED** | 2026-10-10 | Full gate exit 0, hardened CSP, release profile optimized, cargo deny/audit clean |
 | **S08** | **Partition (Gated)** | S08.0 Feasibility ADR spike → Tier 0 Read-Only Layout Analysis → Tier 1 Adjacent unallocated space resize | **VERIFIED (Tier 0)** | 2026-10-10 | Gate exit 0, ADR 0003 accepted, Tier 0 Read-Only Diagnostic verified, Tier 1/2 write operations strictly gated |
-| **S09** | **UI Redesign** | Windows 11 app shell, system/light/dark themes, custom title bar, GUI subsystem release fix | **VERIFIED** | 2026-10-11 | Gate exit 0, PE Subsystem 2, PrivateWorkingSet 9.2 MB, ADR 0004 |
+| **S09** | **UI Redesign (v1)** | Initial Windows 11 app shell, light/dark themes | **SUPERSEDED BY S10** | 2026-10-11 | Replaced by S10 Cyber-Emerald Gaming HUD overhaul (`docs/V3-EXPANSION-PLAN.md`) |
+| **S10** | **Gaming HUD & `shadcn` Charts** | Locked Dark Cyber-Emerald Gaming HUD (`#00ff88`), `shadcn/ui` + `Recharts` radial speedometers & neon area graphs, remove debug cards | **PLANNED (NEXT)** | — | Full spec in `docs/V3-EXPANSION-PLAN.md` §2 & §3 |
+| **S11** | **Multi-Stack Dev Sweeper** | Safe dev cache cleaner for stale `.next`, `target` (Rust), `dist`, `.turbo`, `.gradle` alongside `node_modules` | **PLANNED** | — | Extends S04/S05 Developer Shield |
+| **S12** | **Claude 5x API Key Switcher** | Manage 5+ KodeKloud keys + Google email labels, live `x-litellm-key-spend` token radial meters, 1-click `~/.claude/settings.json` switch | **PLANNED (PRIORITY 1)** | — | Runs via Rust `reqwest` IPC to preserve strict CSP |
+| **S13** | **AI Branding & Content Studio** | Harvest `learning-vault` + `CAREER-HUB` + `git log` → Gemini Free + Haiku 5.5 pipeline → LinkedIn/FB/IG posts & 30-45s Reel scripts | **PLANNED** | — | Token-saving hybrid AI flow |
+| **S14** | **Daily Hub & VPN Quota** | Two-way `CAREER-HUB` (`TODAY.md`/`GOALS.md`) UI + live Azure Pune & AWS Sydney 95 GB VPN quota radial gauges | **PLANNED** | — | Unified daily developer command center |
 
 ---
 

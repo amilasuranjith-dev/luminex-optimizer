@@ -14,6 +14,18 @@ import {
   XCircle,
   HelpCircle,
 } from "lucide-react";
+import { Badge } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
+import { Card, CardContent } from "../../components/ui/Card";
+import { Input } from "../../components/ui/Input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/Table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../../components/ui/Dialog";
 
 export const PortsView: React.FC = () => {
   const {
@@ -97,8 +109,8 @@ export const PortsView: React.FC = () => {
         <div className="w-14 h-14 rounded-full border border-luminex-border bg-luminex-surface flex items-center justify-center mb-4 text-luminex-textMuted">
           <Radio className="w-7 h-7" />
         </div>
-        <h2 className="text-lg font-bold font-mono tracking-wider text-luminex-text mb-2">
-          PORT HUNTER DISABLED
+        <h2 className="text-lg font-semibold tracking-tight text-luminex-text mb-2">
+          Port Hunter is turned off
         </h2>
         <p className="text-xs text-luminex-textMuted mb-6 leading-relaxed">
           The Zombie Port &amp; Process Hunter module is currently stopped. Enable it to inspect
@@ -106,7 +118,7 @@ export const PortsView: React.FC = () => {
         </p>
         <button
           onClick={() => void updateSetting("enable_port_hunter", "true")}
-          className="px-5 py-2.5 rounded bg-luminex-accent text-black text-xs font-mono font-bold tracking-wider hover:opacity-90 transition-all shadow-[0_0_15px_var(--color-luminex-accentDim)]"
+          className="px-5 py-2.5 rounded-lg bg-luminex-accent text-white text-sm font-medium hover:opacity-90 transition-all"
         >
           ENABLE PORT HUNTER
         </button>
@@ -115,89 +127,90 @@ export const PortsView: React.FC = () => {
   }
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-7 max-w-7xl mx-auto">
       {/* Header and Controls */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center space-x-2">
-            <Radio className="w-5 h-5 text-luminex-accent animate-pulse" />
-            <h2 className="text-base font-bold font-mono tracking-wider text-luminex-text">
-              ZOMBIE PORT &amp; PROCESS HUNTER
+            <Radio className="w-5 h-5 text-luminex-accent" />
+            <h2 className="text-2xl font-semibold tracking-tight text-luminex-text">
+              Port Hunter
             </h2>
           </div>
           <p className="text-xs text-luminex-textMuted mt-1">
-            Real-time TCP/UDP socket audit • Enterprise process kill ladder with PID-reuse protection
+            Inspect active connections and safely identify developer processes holding ports.
           </p>
         </div>
 
         <div className="flex items-center space-x-3">
-          <button
+          <Button
             onClick={() => void fetchSockets()}
             disabled={loading}
-            className="flex items-center space-x-2 px-3 py-1.5 rounded border border-luminex-border bg-luminex-surface hover:border-luminex-accent text-xs font-mono transition-all text-luminex-text disabled:opacity-50"
+            variant="outline"
+            size="sm"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>REFRESH</span>
-          </button>
+            <span>Refresh</span>
+          </Button>
         </div>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="p-4 rounded border border-luminex-border bg-luminex-surface">
-          <div className="flex items-center justify-between text-xs text-luminex-textMuted font-mono mb-2">
-            <span>TOTAL SOCKETS</span>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <Card><CardContent className="p-5">
+          <div className="flex items-center justify-between text-sm text-muted-foreground mb-3">
+            <span>Total connections</span>
             <Server className="w-4 h-4 text-luminex-accent" />
           </div>
-          <div className="text-2xl font-mono font-bold text-luminex-text">{stats.total}</div>
-          <div className="text-[10px] text-luminex-textMuted mt-1">IPv4 &amp; IPv6 endpoints</div>
-        </div>
+          <div className="text-3xl font-semibold numeric text-luminex-text">{stats.total}</div>
+          <div className="text-xs text-muted-foreground mt-1">IPv4 and IPv6 endpoints</div>
+        </CardContent></Card>
 
-        <div className="p-4 rounded border border-luminex-border bg-luminex-surface">
-          <div className="flex items-center justify-between text-xs text-luminex-textMuted font-mono mb-2">
-            <span>LISTENING PORTS</span>
+        <Card><CardContent className="p-5">
+          <div className="flex items-center justify-between text-sm text-muted-foreground mb-3">
+            <span>Listening ports</span>
             <Radio className="w-4 h-4 text-luminex-accent" />
           </div>
-          <div className="text-2xl font-mono font-bold text-luminex-accent">{stats.listening}</div>
-          <div className="text-[10px] text-luminex-textMuted mt-1">Accepting connections</div>
-        </div>
+          <div className="text-3xl font-semibold numeric text-luminex-accent">{stats.listening}</div>
+          <div className="text-xs text-muted-foreground mt-1">Accepting connections</div>
+        </CardContent></Card>
 
-        <div className="p-4 rounded border border-luminex-border bg-luminex-surface">
-          <div className="flex items-center justify-between text-xs text-luminex-textMuted font-mono mb-2">
-            <span>DEV SERVERS</span>
+        <Card><CardContent className="p-5">
+          <div className="flex items-center justify-between text-sm text-muted-foreground mb-3">
+            <span>Developer servers</span>
             <Zap className="w-4 h-4 text-luminex-accent" />
           </div>
-          <div className="text-2xl font-mono font-bold text-luminex-text">{stats.dev}</div>
-          <div className="text-[10px] text-luminex-textMuted mt-1">3000, 5173, 8080, etc.</div>
-        </div>
+          <div className="text-3xl font-semibold numeric text-luminex-text">{stats.dev}</div>
+          <div className="text-xs text-muted-foreground mt-1">Common local ports</div>
+        </CardContent></Card>
 
-        <div className="p-4 rounded border border-luminex-border bg-luminex-surface">
-          <div className="flex items-center justify-between text-xs text-luminex-textMuted font-mono mb-2">
-            <span>ZOMBIE CANDIDATES</span>
-            <Skull className="w-4 h-4 text-orange-400" />
+        <Card><CardContent className="p-5">
+          <div className="flex items-center justify-between text-sm text-muted-foreground mb-3">
+            <span>Needs attention</span>
+            <Skull className="w-4 h-4 text-orange-500" />
           </div>
-          <div className="text-2xl font-mono font-bold text-orange-400">{stats.zombies}</div>
-          <div className="text-[10px] text-luminex-textMuted mt-1">Killable dev processes</div>
-        </div>
+          <div className="text-3xl font-semibold numeric text-orange-500">{stats.zombies}</div>
+          <div className="text-xs text-muted-foreground mt-1">Developer processes to review</div>
+        </CardContent></Card>
       </div>
 
       {/* Search and Filters Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-3 rounded border border-luminex-border bg-luminex-surface">
+      <Card className="p-2"><div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-2">
         <div className="flex items-center space-x-1.5 w-full sm:w-auto">
           {(
             [
-              { id: "all", label: "ALL PORTS" },
-              { id: "listening", label: "LISTENING" },
-              { id: "established", label: "ESTABLISHED" },
-              { id: "dev", label: "DEV SERVERS" },
+              { id: "all", label: "All connections" },
+              { id: "listening", label: "Listening" },
+              { id: "established", label: "Established" },
+              { id: "dev", label: "Developer servers" },
             ] as const
           ).map((tab) => (
             <button
               key={tab.id}
               onClick={() => setFilter(tab.id)}
-              className={`px-3 py-1.5 rounded text-xs font-mono font-bold transition-all ${
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
                 filter === tab.id
-                  ? "bg-luminex-accent text-black shadow-[0_0_10px_var(--color-luminex-accentDim)]"
+                  ? "bg-luminex-accentDim text-luminex-accent"
                   : "text-luminex-textMuted hover:text-luminex-text hover:bg-luminex-surface/60"
               }`}
             >
@@ -208,58 +221,55 @@ export const PortsView: React.FC = () => {
 
         <div className="relative w-full sm:w-72">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-luminex-textMuted" />
-          <input
+          <Input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search port, PID, process name..."
-            className="w-full pl-9 pr-3 py-1.5 rounded text-xs font-mono bg-luminex-bg border border-luminex-border text-luminex-text placeholder-luminex-textMuted/60 focus:border-luminex-accent outline-none transition-all"
+            className="h-9 pl-9 sm:w-80"
           />
         </div>
-      </div>
+        </div>
+      </Card>
 
       {/* Sockets Table */}
-      <div className="rounded border border-luminex-border bg-luminex-surface overflow-hidden">
+      <Card className="overflow-hidden">
         {error && (
-          <div className="p-4 bg-red-950/40 border-b border-red-800 text-xs text-red-200 flex items-center space-x-2">
+          <div className="p-4 bg-red-500/10 border-b border-red-500/20 text-sm text-red-700 dark:text-red-300 flex items-center space-x-2">
             <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
             <span>Error loading socket table: {error}</span>
           </div>
         )}
 
         {loading && sockets.length === 0 ? (
-          <div className="p-12 text-center text-luminex-textMuted font-mono text-xs animate-pulse">
-            SCANNING SYSTEM SOCKET TABLE...
+          <div className="p-12 text-center text-muted-foreground text-sm">
+            Reading active connections…
           </div>
         ) : filteredSockets.length === 0 ? (
-          <div className="p-12 text-center text-luminex-textMuted font-mono text-xs">
-            NO PORTS FOUND MATCHING CRITERIA
+          <div className="p-12 text-center text-muted-foreground text-sm">
+            No connections match these filters.
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs font-mono border-collapse">
-              <thead>
+            <Table>
+              <TableHeader>
                 <tr className="border-b border-luminex-border bg-luminex-surface/60 text-luminex-textMuted">
-                  <th className="py-2.5 px-4 font-normal">PORT</th>
-                  <th className="py-2.5 px-4 font-normal">PROTOCOL</th>
-                  <th className="py-2.5 px-4 font-normal">STATE</th>
-                  <th className="py-2.5 px-4 font-normal">PROCESS</th>
-                  <th className="py-2.5 px-4 font-normal">PID</th>
-                  <th className="py-2.5 px-4 font-normal">MEMORY</th>
-                  <th className="py-2.5 px-4 font-normal text-right">ACTION</th>
+                  <TableHead>Port</TableHead><TableHead>Protocol</TableHead><TableHead>Status</TableHead>
+                  <TableHead>Process</TableHead><TableHead>PID</TableHead><TableHead>Memory</TableHead>
+                  <TableHead className="text-right">Action</TableHead>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-luminex-border/40">
+              </TableHeader>
+              <TableBody>
                 {filteredSockets.map((s, idx) => {
                   const isDev = DEV_PORTS.has(s.local_port);
                   const isProtected = s.pid === 0 || s.pid === 4;
 
                   return (
-                    <tr
+                    <TableRow
                       key={`${s.protocol}-${s.local_port}-${s.pid}-${idx}`}
-                      className="hover:bg-luminex-surface/80 transition-colors"
+                      className="hover:bg-muted/40"
                     >
-                      <td className="py-3 px-4 font-bold">
+                      <TableCell className="font-medium">
                         <span
                           className={
                             isDev
@@ -272,111 +282,96 @@ export const PortsView: React.FC = () => {
                         <div className="text-[10px] text-luminex-textMuted font-normal">
                           {s.local_addr}
                         </div>
-                      </td>
+                      </TableCell>
 
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded text-[10px] border border-luminex-border bg-luminex-bg text-luminex-textMuted">
-                          {s.protocol.toUpperCase()}
-                        </span>
-                      </td>
+                      <TableCell><Badge variant="outline">{s.protocol.toUpperCase()}</Badge></TableCell>
 
-                      <td className="py-3 px-4">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            s.state === "LISTEN"
-                              ? "bg-luminex-accentDim text-luminex-accent border border-luminex-accent/30"
-                              : s.state === "ESTABLISHED"
-                              ? "bg-blue-950/60 text-blue-400 border border-blue-800"
-                              : "bg-luminex-surface text-luminex-textMuted border border-luminex-border"
-                          }`}
-                        >
-                          {s.state}
-                        </span>
-                      </td>
+                      <TableCell><Badge variant={s.state === "LISTEN" ? "success" : s.state === "ESTABLISHED" ? "default" : "outline"}>{s.state}</Badge></TableCell>
 
-                      <td className="py-3 px-4">
+                      <TableCell>
                         <div className="font-bold text-luminex-text">{s.process_name}</div>
                         {isProtected && (
                           <span className="text-[10px] text-amber-400">System Protected</span>
                         )}
-                      </td>
+                      </TableCell>
 
-                      <td className="py-3 px-4 text-luminex-textMuted">{s.pid}</td>
+                      <TableCell className="numeric text-muted-foreground">{s.pid}</TableCell>
 
-                      <td className="py-3 px-4 text-luminex-textMuted">
+                      <TableCell className="numeric text-muted-foreground">
                         {s.memory_bytes > 0
                           ? `${(s.memory_bytes / 1024 / 1024).toFixed(1)} MB`
                           : "—"}
-                      </td>
+                      </TableCell>
 
-                      <td className="py-3 px-4 text-right">
+                      <TableCell className="text-right">
                         {isProtected ? (
                           <span className="text-[10px] text-luminex-textMuted flex items-center justify-end space-x-1">
                             <ShieldAlert className="w-3.5 h-3.5 text-luminex-textMuted" />
-                            <span>LOCKED</span>
+                            <span>Protected</span>
                           </span>
                         ) : (
-                          <button
+                          <Button
                             onClick={() => void previewKill(s.pid)}
-                            className="px-2.5 py-1 rounded border border-red-900 bg-red-950/40 hover:bg-red-900 text-red-200 text-xs font-mono transition-all flex items-center space-x-1.5 ml-auto"
+                            variant="outline"
+                            size="sm"
+                            className="ml-auto"
                           >
                             <Skull className="w-3 h-3 text-red-400" />
-                            <span>KILL</span>
-                          </button>
+                            <span>Stop process</span>
+                          </Button>
                         )}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
-      </div>
+      </Card>
 
       {/* Kill Confirmation Modal */}
-      {killPreview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="max-w-lg w-full rounded border border-luminex-border bg-luminex-surface p-6 space-y-5 shadow-2xl">
+      <Dialog
+        open={Boolean(killPreview)}
+        onOpenChange={(open) => {
+          if (!open && !killLoading) closeKillModal();
+        }}
+      >
+        {killPreview && (
+          <DialogContent className="max-w-xl">
             {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-luminex-border pb-3">
-              <div className="flex items-center space-x-2 text-red-400">
+            <DialogHeader className="border-b border-border pb-4 pr-8">
+              <div className="flex items-center gap-2 text-destructive">
                 <Skull className="w-5 h-5" />
-                <h3 className="font-mono font-bold text-sm tracking-wider text-luminex-text">
-                  PROCESS TERMINATION LADDER
-                </h3>
+                <DialogTitle>Stop this process?</DialogTitle>
               </div>
-              <button
-                onClick={closeKillModal}
-                disabled={killLoading}
-                className="text-luminex-textMuted hover:text-luminex-text text-sm font-mono"
-              >
-                ✕
-              </button>
-            </div>
+              <DialogDescription>
+                Review the process details and choose whether to stop it gracefully or immediately.
+              </DialogDescription>
+            </DialogHeader>
 
             {/* Target Process Details */}
-            <div className="p-3 rounded border border-luminex-border/80 bg-luminex-bg space-y-2 text-xs font-mono">
+            <div className="p-4 rounded-lg border border-border bg-muted/50 space-y-3 text-sm">
               <div className="flex justify-between">
-                <span className="text-luminex-textMuted">TARGET PROCESS:</span>
-                <span className="font-bold text-luminex-text">{killPreview.name}</span>
+                <span className="text-muted-foreground">Process</span>
+                <span className="font-medium text-foreground">{killPreview.name}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-luminex-textMuted">PROCESS ID (PID):</span>
-                <span className="text-luminex-accent font-bold">{killPreview.pid}</span>
+                <span className="text-muted-foreground">Process ID</span>
+                <span className="font-mono text-primary font-semibold">{killPreview.pid}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-luminex-textMuted">MEMORY WORKING SET:</span>
-                <span>{(killPreview.memory_bytes / 1024 / 1024).toFixed(1)} MB</span>
+                <span className="text-muted-foreground">Memory usage</span>
+                <span className="font-mono">{(killPreview.memory_bytes / 1024 / 1024).toFixed(1)} MB</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-luminex-textMuted">PORTS OWNED:</span>
-                <span className="text-luminex-accent">
+                <span className="text-muted-foreground">Ports</span>
+                <span className="font-mono text-primary">
                   {killPreview.ports.map((p) => `:${p}`).join(", ") || "None"}
                 </span>
               </div>
               {killPreview.path && (
-                <div className="text-[10px] text-luminex-textMuted truncate pt-1 border-t border-luminex-border/40">
+                <div className="text-xs text-muted-foreground truncate pt-2 border-t border-border">
                   {killPreview.path}
                 </div>
               )}
@@ -385,11 +380,11 @@ export const PortsView: React.FC = () => {
             {/* Redacted Command Line */}
             {killPreview.command_line && (
               <div className="space-y-1">
-                <div className="text-[10px] font-mono text-luminex-textMuted flex items-center space-x-1">
+                <div className="text-xs text-muted-foreground flex items-center gap-1">
                   <HelpCircle className="w-3 h-3" />
-                  <span>COMMAND LINE (SECRETS REDACTED):</span>
+                  <span>Command line (secrets redacted)</span>
                 </div>
-                <div className="p-2 rounded bg-black/60 border border-luminex-border text-[11px] font-mono text-luminex-textMuted break-all max-h-20 overflow-y-auto">
+                <div className="p-3 rounded-lg bg-muted border border-border text-xs font-mono text-muted-foreground break-all max-h-20 overflow-y-auto">
                   {killPreview.command_line}
                 </div>
               </div>
@@ -397,20 +392,20 @@ export const PortsView: React.FC = () => {
 
             {/* Warning Alert if system service */}
             {killPreview.warning && (
-              <div className="p-3 rounded bg-amber-950/40 border border-amber-800 text-xs text-amber-200 flex items-start space-x-2 font-mono">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="p-3 rounded-lg bg-warning/10 border border-warning/30 text-sm text-foreground flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
                 <span>{killPreview.warning}</span>
               </div>
             )}
 
             {/* Execution Options */}
-            <div className="space-y-2 pt-2 border-t border-luminex-border/40 text-xs font-mono">
+            <div className="space-y-3 pt-2 border-t border-border text-sm">
               <label className="flex items-center space-x-2 text-luminex-text cursor-pointer">
                 <input
                   type="checkbox"
                   checked={treeKill}
                   onChange={(e) => setTreeKill(e.target.checked)}
-                  className="rounded border-luminex-border bg-luminex-bg text-luminex-accent focus:ring-0"
+                    className="rounded border-input bg-background text-primary focus:ring-2 focus:ring-ring"
                 />
                 <span>Terminate child processes (process tree)</span>
               </label>
@@ -420,7 +415,7 @@ export const PortsView: React.FC = () => {
                   type="checkbox"
                   checked={forceKill}
                   onChange={(e) => setForceKill(e.target.checked)}
-                  className="rounded border-luminex-border bg-luminex-bg text-red-500 focus:ring-0"
+                    className="rounded border-input bg-background text-destructive focus:ring-2 focus:ring-ring"
                 />
                 <span>Force immediate termination (skip graceful WM_CLOSE)</span>
               </label>
@@ -428,52 +423,54 @@ export const PortsView: React.FC = () => {
 
             {/* Status Messages */}
             {killError && (
-              <div className="p-3 rounded bg-red-950/60 border border-red-800 text-xs text-red-300 flex items-center space-x-2 font-mono">
-                <XCircle className="w-4 h-4 text-red-400 shrink-0" />
+              <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-sm text-destructive flex items-center gap-2">
+                <XCircle className="w-4 h-4 shrink-0" />
                 <span>{killError}</span>
               </div>
             )}
 
             {killSuccessMessage && (
-              <div className="p-3 rounded bg-emerald-950/60 border border-emerald-800 text-xs text-emerald-300 flex items-center space-x-2 font-mono">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div className="p-3 rounded-lg bg-primary/10 border border-primary/30 text-sm text-primary flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{killSuccessMessage}</span>
               </div>
             )}
 
             {/* Action Buttons */}
-            <div className="flex items-center justify-end space-x-3 pt-3 border-t border-luminex-border">
-              <button
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={closeKillModal}
                 disabled={killLoading}
-                className="px-4 py-2 rounded border border-luminex-border text-xs font-mono text-luminex-textMuted hover:text-luminex-text transition-all"
               >
-                {killSuccessMessage ? "CLOSE" : "CANCEL"}
-              </button>
+                {killSuccessMessage ? "Close" : "Cancel"}
+              </Button>
 
               {!killSuccessMessage && (
-                <button
+                <Button
+                  variant="destructive"
+                  size="sm"
                   onClick={() => void handleConfirmKill()}
                   disabled={killLoading}
-                  className="px-4 py-2 rounded bg-red-600 hover:bg-red-500 text-white text-xs font-mono font-bold tracking-wider transition-all flex items-center space-x-2 disabled:opacity-50"
                 >
                   {killLoading ? (
                     <>
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>TERMINATING...</span>
+                      <span>Stopping...</span>
                     </>
                   ) : (
                     <>
                       <Skull className="w-3.5 h-3.5" />
-                      <span>CONFIRM TERMINATION</span>
+                      <span>Stop process</span>
                     </>
                   )}
-                </button>
+                </Button>
               )}
             </div>
-          </div>
-        </div>
-      )}
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   );
 };

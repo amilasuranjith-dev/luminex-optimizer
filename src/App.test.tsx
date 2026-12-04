@@ -89,10 +89,10 @@ describe("Luminex App Shell (S00)", () => {
 describe("Hardware Telemetry (S01)", () => {
   it("renders live CPU, RAM, and GPU telemetry gauges", async () => {
     render(<App />);
-    expect(await screen.findByText(/CPU UTILIZATION/i)).toBeInTheDocument();
-    expect(screen.getByText(/SYSTEM RAM USAGE/i)).toBeInTheDocument();
-    expect(screen.getByText(/GPU 3D ENGINE/i)).toBeInTheDocument();
-    expect(screen.getByText(/HARDWARE THERMAL SENSORS/i)).toBeInTheDocument();
+    expect(await screen.findByText(/CPU utilization/i)).toBeInTheDocument();
+    expect(screen.getByText(/System memory/i)).toBeInTheDocument();
+    expect(screen.getByText(/GPU usage/i)).toBeInTheDocument();
+    expect(screen.getByText(/Hardware temperatures/i)).toBeInTheDocument();
   });
 });
 
@@ -114,24 +114,24 @@ describe("Zombie Port & Process Hunter (S03)", () => {
     fireEvent.click(portsTab);
 
     // Verify header and socket table
-    expect(await screen.findByText(/ZOMBIE PORT & PROCESS HUNTER/i)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /^Port Hunter$/i })).toBeInTheDocument();
     expect(screen.getByText(/:3000/i)).toBeInTheDocument();
     expect(screen.getByText(/node.exe/i)).toBeInTheDocument();
 
-    // Click KILL on node.exe
-    const killButtons = screen.getAllByRole("button", { name: /kill/i });
+    // Open the safe process termination preview for node.exe
+    const killButtons = screen.getAllByRole("button", { name: /stop process/i });
     expect(killButtons.length).toBeGreaterThan(0);
     fireEvent.click(killButtons[0]);
 
-    // Verify termination ladder modal
-    expect(await screen.findByText(/PROCESS TERMINATION LADDER/i)).toBeInTheDocument();
-    expect(screen.getByText(/COMMAND LINE \(SECRETS REDACTED\):/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /confirm termination/i })).toBeInTheDocument();
+    // Verify termination preview
+    expect(await screen.findByText(/Stop this process\?/i)).toBeInTheDocument();
+    expect(screen.getByText(/Command line \(secrets redacted\)/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Stop process/i })).toBeInTheDocument();
 
     // Cancel modal
     const cancelBtn = screen.getByRole("button", { name: /cancel/i });
     fireEvent.click(cancelBtn);
-    expect(screen.queryByText(/PROCESS TERMINATION LADDER/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Stop this process\?/i)).not.toBeInTheDocument();
   });
 });
 
@@ -229,5 +229,3 @@ describe("Partition Engine Tier 0 Diagnostic (S08)", () => {
     expect(screen.getByText(/Intervening Partitions Blocking Contiguous Extension/i)).toBeInTheDocument();
   });
 });
-
-

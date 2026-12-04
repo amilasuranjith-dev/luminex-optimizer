@@ -25,17 +25,17 @@ export const Header: React.FC = () => {
   return (
     <header
       data-tauri-drag-region
-      className="h-16 shrink-0 border-b border-luminex-border bg-luminex-surface/85 backdrop-blur-xl flex items-center justify-between pl-6"
+      className="h-14 shrink-0 border-b border-luminex-border bg-luminex-surface/80 backdrop-blur-xl flex items-center justify-between pl-7"
     >
       <div data-tauri-drag-region className="flex min-w-0 items-center gap-3">
-        <div className="w-9 h-9 rounded-xl border border-luminex-border bg-luminex-accentDim flex items-center justify-center shadow-soft">
+        <div className="w-8 h-8 rounded-lg border border-luminex-border bg-luminex-accentDim flex items-center justify-center">
           <ShieldCheck className="w-5 h-5 text-luminex-accent" aria-hidden="true" />
         </div>
         <div data-tauri-drag-region className="min-w-0">
-          <h1 className="text-base font-semibold text-luminex-text leading-tight">
+          <h1 className="text-sm font-semibold text-luminex-text leading-tight">
             Luminex Optimizer
           </h1>
-          <p className="text-xs text-luminex-textMuted truncate">
+          <p className="text-[11px] text-luminex-textMuted truncate">
             Developer device suite for Windows
           </p>
         </div>
@@ -46,7 +46,7 @@ export const Header: React.FC = () => {
           onClick={toggleTheme}
           aria-label="Toggle theme"
           title="Toggle theme"
-          className="mr-3 flex items-center gap-2 px-3 py-2 rounded-xl border border-luminex-border bg-luminex-surface hover:border-luminex-accent text-xs font-medium text-luminex-text shadow-sm"
+          className="mr-3 flex items-center gap-2 px-3 py-1.5 rounded-lg border border-luminex-border bg-luminex-surface hover:border-luminex-accent text-xs font-medium text-luminex-text"
         >
           <ThemeIcon className="w-4 h-4 text-luminex-accent" aria-hidden="true" />
           <span className="capitalize">{theme}</span>

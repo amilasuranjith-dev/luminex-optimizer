@@ -82,18 +82,18 @@ export const DashboardView: React.FC = () => {
 
   const formatHealth = (health: ModuleHealth): { text: string; color: string } => {
     if (health === "Running")
-      return { text: "RUNNING", color: "text-luminex-accent border-luminex-accent" };
+      return { text: "Running", color: "text-luminex-accent border-luminex-accent" };
     if (health === "Disabled")
-      return { text: "DISABLED", color: "text-luminex-textMuted border-luminex-border" };
+      return { text: "Disabled", color: "text-luminex-textMuted border-luminex-border" };
     if (health === "Starting")
-      return { text: "STARTING", color: "text-yellow-400 border-yellow-400" };
+      return { text: "Starting", color: "text-yellow-400 border-yellow-400" };
     if (typeof health === "object" && "Degraded" in health) {
-      return { text: `DEGRADED: ${health.Degraded}`, color: "text-amber-400 border-amber-400" };
+      return { text: `Degraded: ${health.Degraded}`, color: "text-amber-400 border-amber-400" };
     }
     if (typeof health === "object" && "Failed" in health) {
-      return { text: `FAILED: ${health.Failed}`, color: "text-red-400 border-red-400" };
+      return { text: `Failed: ${health.Failed}`, color: "text-red-400 border-red-400" };
     }
-    return { text: "UNKNOWN", color: "text-luminex-textMuted border-luminex-border" };
+    return { text: "Unknown", color: "text-luminex-textMuted border-luminex-border" };
   };
 
   const healthBadge = formatHealth(dummyHealth);
@@ -113,7 +113,7 @@ export const DashboardView: React.FC = () => {
           <PowerOff className="w-10 h-10 text-luminex-textMuted" />
           <div>
             <h3 className="font-mono text-sm font-bold text-luminex-text">
-              HARDWARE TELEMETRY IS DISABLED
+              Hardware telemetry is disabled
             </h3>
             <p className="font-mono text-xs text-luminex-textMuted mt-1 max-w-md">
               The telemetry sampler thread has been stopped and all channel resources released.
@@ -124,7 +124,7 @@ export const DashboardView: React.FC = () => {
             onClick={() => void updateSetting("enable_telemetry", "true")}
             className="px-4 py-2 rounded bg-luminex-accent text-black font-mono font-bold text-xs hover:opacity-90 transition-opacity"
           >
-            ENABLE TELEMETRY
+            Enable telemetry
           </button>
         </div>
       ) : loading && !snapshot ? (
@@ -155,14 +155,14 @@ export const DashboardView: React.FC = () => {
             {/* CPU Live Gauge Card */}
             <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60 flex flex-col items-center">
               <SvgGauge
-                label="CPU UTILIZATION"
+                label="CPU utilization"
                 value={Math.round(snapshot?.cpu_memory.cpu_usage_pct ?? 0)}
                 unit="%"
                 subtext="1 s poll rate"
               />
               <div className="mt-4 w-full flex flex-col items-center">
                 <span className="text-[10px] font-mono text-luminex-textMuted mb-1 self-start">
-                  60s ACTIVITY
+                  Last 60 seconds
                 </span>
                 <Sparkline data={cpuHistory} max={100} width={200} height={32} />
               </div>
@@ -171,7 +171,7 @@ export const DashboardView: React.FC = () => {
             {/* RAM Live Gauge Card */}
             <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60 flex flex-col items-center">
               <SvgGauge
-                label="SYSTEM RAM USAGE"
+                label="System memory"
                 value={Math.round(snapshot?.cpu_memory.ram_usage_pct ?? 0)}
                 unit="%"
                 subtext={`${formatGb(snapshot?.cpu_memory.ram_used_bytes ?? 0)} GB / ${formatGb(
@@ -180,7 +180,7 @@ export const DashboardView: React.FC = () => {
               />
               <div className="mt-4 w-full flex flex-col items-center">
                 <span className="text-[10px] font-mono text-luminex-textMuted mb-1 self-start">
-                  60s ACTIVITY
+                  Last 60 seconds
                 </span>
                 <Sparkline data={ramHistory} max={100} width={200} height={32} />
               </div>
@@ -189,14 +189,14 @@ export const DashboardView: React.FC = () => {
             {/* GPU Live Gauge Card */}
             <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60 flex flex-col items-center">
               <SvgGauge
-                label="GPU 3D ENGINE"
+                label="GPU usage"
                 value={Math.round(snapshot?.gpu.engine_usage_pct ?? 0)}
                 unit="%"
                 subtext={`${snapshot?.gpu.vendor ?? "Generic Display"} (${snapshot?.gpu.source ?? "PDH"})`}
               />
               <div className="mt-4 w-full flex flex-col items-center">
                 <span className="text-[10px] font-mono text-luminex-textMuted mb-1 self-start">
-                  60s ACTIVITY
+                  Last 60 seconds
                 </span>
                 <Sparkline data={gpuHistory} max={100} width={200} height={32} />
               </div>
@@ -207,7 +207,7 @@ export const DashboardView: React.FC = () => {
           <div className="p-4 rounded-lg border border-luminex-border bg-luminex-surface/60">
             <div className="flex items-center space-x-2 text-xs font-mono text-luminex-accent mb-3">
               <Flame className="w-4 h-4" />
-              <span className="font-bold tracking-wider">HARDWARE THERMAL SENSORS</span>
+              <span className="font-bold">Hardware temperatures</span>
               <span className="text-[10px] text-luminex-textMuted font-normal">
                 (Honest labelling: no synthetic temps or unverified kernel drivers)
               </span>
@@ -217,7 +217,7 @@ export const DashboardView: React.FC = () => {
                 <div>
                   <div className="text-luminex-text font-bold flex items-center space-x-1.5">
                     <Cpu className="w-3.5 h-3.5 text-luminex-accent" />
-                    <span>CPU TEMPERATURE</span>
+                    <span>CPU temperature</span>
                   </div>
                   <div className="text-[10px] text-luminex-textMuted mt-0.5">
                     Source: {snapshot?.thermals.cpu_temp_label ?? "N/A"}
@@ -234,7 +234,7 @@ export const DashboardView: React.FC = () => {
                 <div>
                   <div className="text-luminex-text font-bold flex items-center space-x-1.5">
                     <Activity className="w-3.5 h-3.5 text-luminex-accent" />
-                    <span>GPU DIE TEMPERATURE</span>
+                    <span>GPU temperature</span>
                   </div>
                   <div className="text-[10px] text-luminex-textMuted mt-0.5">
                     Source: {snapshot?.thermals.gpu_temp_label ?? "N/A"}
@@ -257,14 +257,14 @@ export const DashboardView: React.FC = () => {
         <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60">
           <div className="flex items-center space-x-2 text-xs font-mono text-luminex-accent mb-3">
             <Activity className="w-4 h-4" />
-            <span className="font-bold tracking-wider">FOUNDATION MEMORY SPIKE (S00)</span>
+            <span className="font-bold">Memory baseline</span>
           </div>
           <p className="text-xs text-luminex-textMuted font-mono mb-4">
             Private working set baseline tracked via Win32 GetProcessMemoryInfo. Target is &le; 35 MB
             in active mode and &le; 20 MB when minimized to system tray.
           </p>
           <div className="flex items-center justify-between p-3 rounded border border-luminex-border/40 bg-black/40 font-mono text-xs">
-            <span className="text-luminex-textMuted">CURRENT WORKING SET</span>
+            <span className="text-luminex-textMuted">Current working set</span>
             <span className="text-luminex-accent font-bold">{memMb} MB</span>
             <span className="text-luminex-textMuted text-[10px]">({memPct}% of 60MB limit)</span>
           </div>
@@ -274,14 +274,14 @@ export const DashboardView: React.FC = () => {
         <div className="p-5 rounded-lg border border-luminex-border bg-luminex-surface/60">
           <div className="flex items-center space-x-2 text-xs font-mono text-luminex-accent mb-3">
             <Bug className="w-4 h-4" />
-            <span className="font-bold tracking-wider">FAULT INJECTION PROOF (S00)</span>
+            <span className="font-bold">Supervisor health check</span>
           </div>
           <p className="text-xs text-luminex-textMuted font-mono mb-3">
             Demonstrates Tokio supervisor panic containment. Injected errors in child modules degrade
             health without terminating the application.
           </p>
           <div className="flex items-center justify-between p-3 rounded border border-luminex-border/40 bg-black/40 font-mono text-xs mb-3">
-            <span className="text-luminex-textMuted">DUMMY MODULE STATUS</span>
+            <span className="text-luminex-textMuted">Module status</span>
             <span className={`px-2 py-0.5 rounded border text-[11px] font-bold ${healthBadge.color}`}>
               {healthBadge.text}
             </span>
@@ -292,7 +292,7 @@ export const DashboardView: React.FC = () => {
               className="flex items-center space-x-2 px-3 py-1.5 rounded border border-luminex-border bg-luminex-surface hover:border-luminex-accent text-xs font-mono text-luminex-text transition-all"
             >
               <Zap className="w-3.5 h-3.5 text-luminex-accent" />
-              <span>INJECT FAULT</span>
+              <span>Test fault handling</span>
             </button>
             <button
               onClick={() => void refreshBaseline()}

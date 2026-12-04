@@ -435,6 +435,13 @@ Each slice is delivered end-to-end (platform → module → storage → IPC → 
 | S06 | Analytics | Charts from SQLite, retention pruning | Soak shows bounded DB growth |
 | S07 | Hardening & Release | Capabilities audit, CSP, signing, installer, updater, 8 h soak | Security checklist signed off |
 | S08 | Partition (gated) | S08.0 feasibility spike + ADR → Tier 0 → Tier 1 | VHDX-only evidence; Tier 2 only if ADR approves |
+| S10 | Cyber-Emerald Gaming HUD | Locked Dark Gaming UI (`#00ff88`), `shadcn/ui` (`Recharts`) radial & area gauges, remove debug cards | Build + visual check (`docs/V3-EXPANSION-PLAN.md`) |
+| S11 | Multi-Stack Dev Sweeper | Safe stale `.next`, `target`, `dist`, `.turbo`, `.gradle` sweeper alongside `node_modules` | Two-phase preview/execute + Developer Shield tests |
+| S12 | Claude 5x Key Switcher | 5+ KodeKloud keys, live `x-litellm-key-spend` radial meters, 1-click `~/.claude/settings.json` swap | Atomic backup + live API spend check via Rust IPC |
+| S13 | AI Branding Studio | `learning-vault` + `git log` → Gemini Free + Haiku 5.5 → LinkedIn/FB/IG posts & Reel scripts | End-to-end generation + save to `CAREER-HUB` |
+| S14 | Daily Hub & VPN Quota | Two-way `CAREER-HUB` task board + Azure/AWS 95 GB VPN quota gauges | Markdown sync + SSH read-only probe |
+
+> **V3 Master Upgrade Specification:** See [`docs/V3-EXPANSION-PLAN.md`](./V3-EXPANSION-PLAN.md) for the complete December 2026 audit, Cyber-Emerald Gaming HUD token palette, `shadcn/ui` chart architecture, and S10–S14 implementation order.
 
 ---
 
