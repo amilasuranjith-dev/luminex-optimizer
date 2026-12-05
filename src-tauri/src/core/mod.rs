@@ -1,5 +1,7 @@
+pub mod bounded_process;
 pub mod error;
 pub mod module;
+pub mod safe_io;
 pub mod settings;
 pub mod supervisor;
 

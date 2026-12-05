@@ -20,6 +20,7 @@ const defaultSettings: AppSettings = {
   enable_analytics: true,
   enable_partitioner: false,
   enable_ai_hub: true,
+  enable_ai_studio: true,
   enable_dummy_test: true,
 };
 
@@ -60,6 +61,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
         if (key === "enable_analytics") updated.enable_analytics = value === "true";
         if (key === "enable_partitioner") updated.enable_partitioner = value === "true";
         if (key === "enable_ai_hub") updated.enable_ai_hub = value === "true";
+        if (key === "enable_ai_studio") updated.enable_ai_studio = value === "true";
         if (key === "enable_dummy_test") updated.enable_dummy_test = value === "true";
         return { settings: updated };
       });

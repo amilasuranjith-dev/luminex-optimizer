@@ -15,6 +15,7 @@ mod storage;
 use crate::core::settings::SettingsRepository;
 use crate::core::supervisor::ModuleSupervisor;
 use crate::modules::ai_hub::AiHubModule;
+use crate::modules::ai_studio::AiStudioModule;
 use crate::modules::analytics::AnalyticsModule;
 use crate::modules::cleaner::CleanerModule;
 use crate::modules::dev_toolkit::DevToolkitModule;
@@ -44,6 +45,7 @@ pub struct AppState {
     pub analytics_module: Arc<AnalyticsModule>,
     pub partition_module: Arc<PartitionModule>,
     pub ai_hub_module: Arc<AiHubModule>,
+    pub ai_studio_module: Arc<AiStudioModule>,
 }
 
 fn create_or_show_window(app: &tauri::AppHandle) {
@@ -98,6 +100,7 @@ fn main() {
     ));
     let partition_module = Arc::new(PartitionModule::new());
     let ai_hub_module = Arc::new(AiHubModule::new(Arc::new(db.clone())));
+    let ai_studio_module = Arc::new(AiStudioModule::new(Arc::new(db.clone())));
 
     let state = AppState {
         db,
@@ -113,6 +116,7 @@ fn main() {
         analytics_module,
         partition_module,
         ai_hub_module,
+        ai_studio_module,
     };
 
     let builder = tauri::Builder::default()
@@ -178,6 +182,7 @@ fn main() {
             let analytics = app_state.analytics_module.clone();
             let partition = app_state.partition_module.clone();
             let ai_hub = app_state.ai_hub_module.clone();
+            let ai_studio = app_state.ai_studio_module.clone();
             let settings_clone = app_state.settings.clone();
 
             tauri::async_runtime::spawn(async move {
@@ -203,6 +208,9 @@ fn main() {
                     .register(Box::new(PartitionAdapter(partition)))
                     .await;
                 supervisor.register(Box::new(AiHubAdapter(ai_hub))).await;
+                supervisor
+                    .register(Box::new(AiStudioAdapter(ai_studio)))
+                    .await;
                 if let Ok(settings) = settings_clone.load() {
                     let _ = supervisor.sync_with_settings(&settings).await;
                 }
@@ -268,6 +276,14 @@ fn main() {
             ipc::check_api_key_quota,
             ipc::activate_claude_key,
             ipc::auto_switch_healthiest_claude_key,
+            ipc::get_ai_studio_status,
+            ipc::save_ai_studio_config,
+            ipc::save_gemini_key,
+            ipc::preview_ai_studio_context,
+            ipc::run_ai_studio_stage1,
+            ipc::run_ai_studio_stage2,
+            ipc::list_ai_studio_drafts,
+            ipc::save_ai_studio_draft,
         ]);
 
     builder
@@ -471,6 +487,31 @@ impl crate::core::module::LuminexModule for PartitionAdapter {
     }
     fn setting_key(&self) -> &'static str {
         "enable_partitioner"
+    }
+    async fn start(
+        &self,
+        ctx: crate::core::module::ModuleContext,
+    ) -> crate::core::error::AppResult<()> {
+        self.0.start(ctx).await
+    }
+    async fn stop(&self) -> crate::core::error::AppResult<()> {
+        self.0.stop().await
+    }
+    fn health(&self) -> crate::core::module::ModuleHealth {
+        self.0.health()
+    }
+}
+
+// Adapter wrapper for AI Studio module
+struct AiStudioAdapter(Arc<AiStudioModule>);
+
+#[async_trait::async_trait]
+impl crate::core::module::LuminexModule for AiStudioAdapter {
+    fn id(&self) -> &'static str {
+        "ai_studio"
+    }
+    fn setting_key(&self) -> &'static str {
+        "enable_ai_studio"
     }
     async fn start(
         &self,

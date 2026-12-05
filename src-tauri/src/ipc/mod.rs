@@ -435,6 +435,100 @@ pub async fn activate_claude_key(
 }
 
 #[tauri::command]
+pub async fn get_ai_studio_status(
+    state: State<'_, AppState>,
+) -> Result<crate::modules::ai_studio::AiStudioStatus, IpcError> {
+    state
+        .ai_studio_module
+        .status()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn save_ai_studio_config(
+    input: crate::modules::ai_studio::AiStudioConfig,
+    state: State<'_, AppState>,
+) -> Result<crate::modules::ai_studio::AiStudioConfig, IpcError> {
+    state
+        .ai_studio_module
+        .save_config(input)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn save_gemini_key(
+    input: crate::modules::ai_studio::GeminiKeyInput,
+    state: State<'_, AppState>,
+) -> Result<crate::modules::ai_studio::AiStudioStatus, IpcError> {
+    state
+        .ai_studio_module
+        .save_gemini_key(input)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn preview_ai_studio_context(
+    projects: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<crate::modules::ai_studio::ContextPreview, IpcError> {
+    state
+        .ai_studio_module
+        .preview_context(projects)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn run_ai_studio_stage1(
+    projects: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<crate::modules::ai_studio::CompressedHooks, IpcError> {
+    state
+        .ai_studio_module
+        .compress_context(projects)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn run_ai_studio_stage2(
+    input: crate::modules::ai_studio::StudioGenerateInput,
+    state: State<'_, AppState>,
+) -> Result<crate::modules::ai_studio::StudioDraft, IpcError> {
+    state
+        .ai_studio_module
+        .generate_drafts(input)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn list_ai_studio_drafts(
+    state: State<'_, AppState>,
+) -> Result<Vec<crate::modules::ai_studio::StudioDraft>, IpcError> {
+    state
+        .ai_studio_module
+        .list_drafts()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn save_ai_studio_draft(
+    input: crate::modules::ai_studio::SaveDraftInput,
+    state: State<'_, AppState>,
+) -> Result<crate::modules::ai_studio::SaveDraftResult, IpcError> {
+    state
+        .ai_studio_module
+        .save_draft(input)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
 pub async fn auto_switch_healthiest_claude_key(
     state: State<'_, AppState>,
 ) -> Result<crate::modules::ai_hub::ClaudeSwitchResult, IpcError> {

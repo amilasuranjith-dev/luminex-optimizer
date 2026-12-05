@@ -11,6 +11,7 @@ import { DevToolsView } from "./features/devtools/DevToolsView";
 import { AnalyticsView } from "./features/analytics/AnalyticsView";
 import { PartitionView } from "./features/partition/PartitionView";
 import { SettingsView } from "./features/settings/SettingsView";
+import { AiStudioView } from "./features/ai-studio/AiStudioView";
 import { useThemeStore } from "./store/themeStore";
 
 export const App: React.FC = () => {
@@ -38,6 +39,7 @@ export const App: React.FC = () => {
             {activeTab === "devtools" && <DevToolsView />}
             {activeTab === "analytics" && <AnalyticsView />}
             {activeTab === "partition" && <PartitionView />}
+            {activeTab === "ai-studio" && <AiStudioView />}
             {activeTab === "settings" && <SettingsView />}
           </ErrorBoundary>
         </main>

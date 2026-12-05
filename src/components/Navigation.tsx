@@ -9,6 +9,7 @@ import {
   Wrench,
   BarChart3,
   HardDrive,
+  Sparkles,
 } from "lucide-react";
 
 export type TabId =
@@ -21,7 +22,8 @@ export type TabId =
   | "cleaner"
   | "devtools"
   | "analytics"
-  | "partition";
+  | "partition"
+  | "ai-studio";
 
 interface NavigationProps {
   activeTab: TabId;
@@ -46,6 +48,7 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
     { id: "devtools", label: "Dev Tools", icon: Wrench, enabled: true },
     { id: "analytics", label: "Analytics", icon: BarChart3, enabled: true },
     { id: "partition", label: "Partition", icon: HardDrive, enabled: true },
+    { id: "ai-studio", label: "AI Studio", icon: Sparkles, enabled: true },
     { id: "settings", label: "Settings", icon: Sliders, enabled: true },
   ];
 

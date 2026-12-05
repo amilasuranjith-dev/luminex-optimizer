@@ -146,6 +146,12 @@ export const SettingsView: React.FC = () => {
               val: settings.enable_ai_hub,
             },
             {
+              key: "enable_ai_studio",
+              label: "AI Branding & Content Studio",
+              desc: "Local notes and git harvest, Gemini compression, Claude Haiku drafts, and CAREER-HUB post archive",
+              val: settings.enable_ai_studio,
+            },
+            {
               key: "enable_network_radar",
               label: "Network Radar Sentinel",
               desc: "De-duplicated physical vs. VPN bandwidth tracking & SQLite logging",

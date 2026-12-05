@@ -51,6 +51,7 @@ impl ModuleSupervisor {
                 "enable_analytics" => settings.enable_analytics,
                 "enable_partitioner" => settings.enable_partitioner,
                 "enable_ai_hub" => settings.enable_ai_hub,
+                "enable_ai_studio" => settings.enable_ai_studio,
                 "enable_dummy_test" => settings.enable_dummy_test,
                 _ => true,
             };

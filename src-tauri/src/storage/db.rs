@@ -28,6 +28,15 @@ pub struct DailyNetworkUsage {
 }
 
 #[derive(Debug, Clone)]
+pub struct AiStudioPostRow {
+    pub id: i64,
+    pub created_at_ms: u64,
+    pub language: String,
+    pub platform: String,
+    pub content_json: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct ClaudeKeyUpsert {
     pub id: String,
     pub label: String,
@@ -57,6 +66,18 @@ pub struct ClaudeKeyRow {
 }
 
 pub enum DbWriteTask {
+    SetAiStudioSecret {
+        name: String,
+        value: Option<String>,
+        respond_to: SyncSender<AppResult<()>>,
+    },
+    InsertAiStudioPost {
+        created_at_ms: u64,
+        language: String,
+        platform: String,
+        content_json: String,
+        respond_to: SyncSender<AppResult<i64>>,
+    },
     SetSetting {
         key: String,
         value: String,
@@ -433,6 +454,31 @@ impl AppDb {
             user_version = 5;
         }
 
+        if user_version < 6 {
+            let tx = conn.transaction()?;
+            tx.execute(
+                "CREATE TABLE IF NOT EXISTS ai_studio_secrets (
+                    name TEXT PRIMARY KEY,
+                    value TEXT NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )",
+                [],
+            )?;
+            tx.execute(
+                "CREATE TABLE IF NOT EXISTS ai_studio_posts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at_ms INTEGER NOT NULL,
+                    language TEXT NOT NULL,
+                    platform TEXT NOT NULL,
+                    content_json TEXT NOT NULL
+                )",
+                [],
+            )?;
+            tx.execute("PRAGMA user_version = 6", [])?;
+            tx.commit()?;
+            user_version = 6;
+        }
+
         let _ = user_version;
         Ok(())
     }
@@ -702,6 +748,57 @@ impl AppDb {
                     Ok(())
                 })();
                 let _ = respond_to.send(res);
+            }
+            DbWriteTask::SetAiStudioSecret {
+                name,
+                value,
+                respond_to,
+            } => {
+                let outcome = match value {
+                    Some(secret) => conn
+                        .execute(
+                            "INSERT INTO ai_studio_secrets (name, value, updated_at) VALUES (?1, ?2, ?3)
+                             ON CONFLICT(name) DO UPDATE SET
+                                value = excluded.value,
+                                updated_at = excluded.updated_at",
+                            rusqlite::params![name, secret, now_ms],
+                        )
+                        .map(|_| ()),
+                    None => conn
+                        .execute(
+                            "DELETE FROM ai_studio_secrets WHERE name = ?1",
+                            rusqlite::params![name],
+                        )
+                        .map(|_| ()),
+                };
+                let _ = respond_to.send(outcome.map_err(AppError::from));
+            }
+            DbWriteTask::InsertAiStudioPost {
+                created_at_ms,
+                language,
+                platform,
+                content_json,
+                respond_to,
+            } => {
+                let created = i64::try_from(created_at_ms).unwrap_or(i64::MAX);
+                let outcome = conn
+                    .execute(
+                        "INSERT INTO ai_studio_posts (created_at_ms, language, platform, content_json)
+                         VALUES (?1, ?2, ?3, ?4)",
+                        rusqlite::params![created, language, platform, content_json],
+                    )
+                    .map(|_| conn.last_insert_rowid())
+                    .and_then(|id| {
+                        // Bounded history: keep the newest 100 drafts only.
+                        conn.execute(
+                            "DELETE FROM ai_studio_posts WHERE id NOT IN (
+                                SELECT id FROM ai_studio_posts ORDER BY id DESC LIMIT 100
+                             )",
+                            [],
+                        )
+                        .map(|_| id)
+                    });
+                let _ = respond_to.send(outcome.map_err(AppError::from));
             }
             DbWriteTask::RecordClaudeSwitchAudit {
                 timestamp_ms,
@@ -1303,6 +1400,90 @@ impl AppDb {
         } else {
             Ok(None)
         }
+    }
+
+    /// Stores (or with `None` deletes) a named AI Studio secret such as the Gemini key.
+    pub fn set_ai_studio_secret(&self, name: &str, value: Option<&str>) -> AppResult<()> {
+        let (tx, rx) = sync_channel(1);
+        self.write_tx
+            .send(DbWriteTask::SetAiStudioSecret {
+                name: name.to_string(),
+                value: value.map(|v| v.to_string()),
+                respond_to: tx,
+            })
+            .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+        rx.recv()
+            .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
+    }
+
+    pub fn get_ai_studio_secret(&self, name: &str) -> AppResult<Option<String>> {
+        if self.db_path.to_string_lossy() == ":memory:" {
+            return Ok(None);
+        }
+        let conn = Self::open_connection(&self.db_path)?;
+        let mut stmt = conn.prepare("SELECT value FROM ai_studio_secrets WHERE name = ?1")?;
+        let mut rows = stmt.query(rusqlite::params![name])?;
+        match rows.next()? {
+            Some(row) => Ok(Some(row.get(0)?)),
+            None => Ok(None),
+        }
+    }
+
+    pub fn insert_ai_studio_post(
+        &self,
+        created_at_ms: u64,
+        language: &str,
+        platform: &str,
+        content_json: &str,
+    ) -> AppResult<i64> {
+        let (tx, rx) = sync_channel(1);
+        self.write_tx
+            .send(DbWriteTask::InsertAiStudioPost {
+                created_at_ms,
+                language: language.to_string(),
+                platform: platform.to_string(),
+                content_json: content_json.to_string(),
+                respond_to: tx,
+            })
+            .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+        rx.recv()
+            .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
+    }
+
+    pub fn list_ai_studio_posts(&self, limit: u32) -> AppResult<Vec<AiStudioPostRow>> {
+        if self.db_path.to_string_lossy() == ":memory:" {
+            return Ok(Vec::new());
+        }
+        let conn = Self::open_connection(&self.db_path)?;
+        let mut stmt = conn.prepare(
+            "SELECT id, created_at_ms, language, platform, content_json
+             FROM ai_studio_posts
+             ORDER BY id DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(rusqlite::params![limit], |row| {
+            let created: i64 = row.get(1)?;
+            Ok(AiStudioPostRow {
+                id: row.get(0)?,
+                created_at_ms: u64::try_from(created).unwrap_or(0),
+                language: row.get(2)?,
+                platform: row.get(3)?,
+                content_json: row.get(4)?,
+            })
+        })?;
+        let mut results = Vec::new();
+        for item in rows {
+            results.push(item?);
+        }
+        Ok(results)
+    }
+
+    /// The Claude profile flagged active in `claude_api_keys` (the key AI Studio reuses).
+    pub fn get_active_claude_key(&self) -> AppResult<Option<ClaudeKeyRow>> {
+        Ok(self
+            .list_claude_keys()?
+            .into_iter()
+            .find(|row| row.is_active))
     }
 }
 
