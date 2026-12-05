@@ -174,14 +174,14 @@ export const AnalyticsView: React.FC = () => {
           <div className="flex items-center space-x-3">
             <h1 className="text-xl font-mono font-bold text-luminex-text tracking-wide flex items-center space-x-2">
               <BarChart3 className="w-5 h-5 text-luminex-accent" />
-              <span>Analytics & Intelligence Studio</span>
+              <span>Usage history</span>
             </h1>
             <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-luminex-accentDim border border-luminex-accent/30 text-luminex-accent">
-              SQLITE RETENTION SAFE
+              SAVED ON THIS PC
             </span>
           </div>
           <p className="text-xs text-luminex-textMuted mt-1">
-            Historical bandwidth telemetry, VPN tunnel overhead ratios, and disk reclamation lifetime metrics.
+            Review internet use, VPN use, space saved by cleanups, and recent PC activity.
           </p>
         </div>
 
@@ -198,7 +198,7 @@ export const AnalyticsView: React.FC = () => {
                     : "text-luminex-textMuted hover:text-luminex-text"
                 }`}
               >
-                {days}D
+                {days} days
               </button>
             ))}
           </div>
@@ -207,10 +207,10 @@ export const AnalyticsView: React.FC = () => {
           <button
             onClick={() => setShowPruneModal(true)}
             className="flex items-center space-x-1.5 px-3 py-1.5 bg-luminex-surface hover:bg-luminex-border/40 border border-luminex-border text-luminex-text rounded-lg text-xs font-mono transition-all"
-            title="Prune aged records to limit database size"
+            title="Remove older saved history to free up space"
           >
             <Trash2 className="w-3.5 h-3.5 text-luminex-accent" />
-            <span>Prune DB</span>
+            <span>Remove old history</span>
           </button>
 
           {/* Export buttons */}
@@ -220,7 +220,7 @@ export const AnalyticsView: React.FC = () => {
             className="flex items-center space-x-1.5 px-3 py-1.5 bg-luminex-surface hover:bg-luminex-border/40 border border-luminex-border text-luminex-text rounded-lg text-xs font-mono transition-all"
           >
             <Download className="w-3.5 h-3.5 text-luminex-accent" />
-            <span>CSV</span>
+            <span>Spreadsheet file</span>
           </button>
           <button
             onClick={() => void handleExport("json")}
@@ -228,7 +228,7 @@ export const AnalyticsView: React.FC = () => {
             className="flex items-center space-x-1.5 px-3 py-1.5 bg-luminex-surface hover:bg-luminex-border/40 border border-luminex-border text-luminex-text rounded-lg text-xs font-mono transition-all"
           >
             <Download className="w-3.5 h-3.5 text-luminex-accent" />
-            <span>JSON</span>
+            <span>Data file</span>
           </button>
 
           {/* Refresh button */}
@@ -236,7 +236,7 @@ export const AnalyticsView: React.FC = () => {
             onClick={() => void fetchAnalytics()}
             disabled={isLoading}
             className="p-1.5 bg-luminex-surface hover:bg-luminex-border/40 border border-luminex-border text-luminex-text rounded-lg text-xs transition-all"
-            title="Refresh analytics data"
+            title="Refresh usage history"
           >
             <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin text-luminex-accent" : ""}`} />
           </button>
@@ -271,7 +271,7 @@ export const AnalyticsView: React.FC = () => {
         {/* Card 1: Reclaimed Storage */}
         <div className="p-4 bg-luminex-surface/60 border border-luminex-border/50 rounded-xl relative overflow-hidden group hover:border-luminex-accent/50 transition-all">
           <div className="flex items-center justify-between text-xs text-luminex-textMuted mb-2">
-            <span>Storage Reclaimed</span>
+            <span>Space saved</span>
             <HardDrive className="w-4 h-4 text-luminex-accent" />
           </div>
           <div className="text-xl font-bold text-luminex-text">
@@ -279,56 +279,56 @@ export const AnalyticsView: React.FC = () => {
           </div>
           <div className="text-[11px] text-luminex-textMuted mt-1 flex items-center space-x-1">
             <span className="text-luminex-accent font-semibold">{summary?.total_clean_runs ?? 0}</span>
-            <span>lifetime sweeps</span>
+            <span>cleanups so far</span>
           </div>
         </div>
 
         {/* Card 2: True Physical Traffic */}
         <div className="p-4 bg-luminex-surface/60 border border-luminex-border/50 rounded-xl relative overflow-hidden group hover:border-luminex-accent/50 transition-all">
           <div className="flex items-center justify-between text-xs text-luminex-textMuted mb-2">
-            <span>Physical Wire Traffic</span>
+            <span>Internet use</span>
             <ArrowUpRight className="w-4 h-4 text-luminex-accent" />
           </div>
           <div className="text-xl font-bold text-luminex-text">
             {formatBytes(summary?.total_physical_bytes ?? 0)}
           </div>
           <div className="text-[11px] text-luminex-textMuted mt-1">
-            Real ISP wire bytes
+            Data through your regular connection
           </div>
         </div>
 
         {/* Card 3: Tunnel Overhead */}
         <div className="p-4 bg-luminex-surface/60 border border-luminex-border/50 rounded-xl relative overflow-hidden group hover:border-luminex-accent/50 transition-all">
           <div className="flex items-center justify-between text-xs text-luminex-textMuted mb-2">
-            <span>Tunnel Overhead</span>
+            <span>VPN use</span>
             <Layers className="w-4 h-4 text-luminex-accent" />
           </div>
           <div className="text-xl font-bold text-luminex-text flex items-baseline space-x-1">
             <span>{(summary?.tunnel_overhead_ratio ?? 0).toFixed(2)}x</span>
           </div>
           <div className="text-[11px] text-luminex-textMuted mt-1">
-            {formatBytes(summary?.total_tunnel_bytes ?? 0)} VPN data
+            {formatBytes(summary?.total_tunnel_bytes ?? 0)} through your VPN
           </div>
         </div>
 
         {/* Card 4: System Average Load */}
         <div className="p-4 bg-luminex-surface/60 border border-luminex-border/50 rounded-xl relative overflow-hidden group hover:border-luminex-accent/50 transition-all">
           <div className="flex items-center justify-between text-xs text-luminex-textMuted mb-2">
-            <span>Average Pressure</span>
+            <span>Average PC use</span>
             <Cpu className="w-4 h-4 text-luminex-accent" />
           </div>
           <div className="text-xl font-bold text-luminex-text">
             {(summary?.avg_cpu_percent ?? 0).toFixed(1)}% / {(summary?.avg_ram_percent ?? 0).toFixed(1)}%
           </div>
           <div className="text-[11px] text-luminex-textMuted mt-1">
-            CPU / RAM historical load
+            Processor / memory use
           </div>
         </div>
 
         {/* Card 5: Database Footprint */}
         <div className="p-4 bg-luminex-surface/60 border border-luminex-border/50 rounded-xl relative overflow-hidden group hover:border-luminex-accent/50 transition-all">
           <div className="flex items-center justify-between text-xs text-luminex-textMuted mb-2">
-            <span>SQLite Footprint</span>
+            <span>Saved history size</span>
             <Sparkles className="w-4 h-4 text-luminex-accent" />
           </div>
           <div className="text-xl font-bold text-luminex-text">
@@ -346,21 +346,21 @@ export const AnalyticsView: React.FC = () => {
           <div>
             <h3 className="text-sm font-mono font-bold text-luminex-text flex items-center space-x-2">
               <Calendar className="w-4 h-4 text-luminex-accent" />
-              <span>Bandwidth Historical Trajectory ({timeRangeDays} Days Window)</span>
+              <span>Internet and VPN use ({timeRangeDays} days)</span>
             </h3>
             <p className="text-[11px] text-luminex-textMuted mt-0.5">
-              Strict isolation of Physical Adapter Data vs Encapsulated VPN/Tunnel Data. Eliminates NetMod & WireGuard double-counting.
+              Your regular connection and VPN use are shown separately to avoid counting the same data twice.
             </p>
           </div>
 
           <div className="flex items-center space-x-4 text-xs font-mono">
             <div className="flex items-center space-x-1.5">
               <span className="w-3 h-3 rounded-full bg-luminex-accent shadow-[0_0_8px_rgba(0,255,102,0.4)]" />
-              <span className="text-luminex-text font-medium">Physical Wire</span>
+              <span className="text-luminex-text font-medium">Regular connection</span>
             </div>
             <div className="flex items-center space-x-1.5">
               <span className="w-3 h-3 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.4)]" />
-              <span className="text-luminex-text font-medium">Tunnel Encapsulated</span>
+              <span className="text-luminex-text font-medium">VPN</span>
             </div>
           </div>
         </div>
@@ -370,7 +370,7 @@ export const AnalyticsView: React.FC = () => {
           {networkTrends.length === 0 ? (
             <div className="h-44 flex flex-col items-center justify-center text-luminex-textMuted text-xs font-mono space-y-2">
               <Clock className="w-8 h-8 opacity-40" />
-              <span>No network samples recorded yet for this window. Data records daily at midnight or upon sampler ticks.</span>
+              <span>No internet use was saved for this period. New totals are saved each day.</span>
             </div>
           ) : (
             <div className="min-w-[680px]">
@@ -478,17 +478,17 @@ export const AnalyticsView: React.FC = () => {
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-mono font-bold text-luminex-text flex items-center space-x-2">
               <HardDrive className="w-4 h-4 text-luminex-accent" />
-              <span>Cleaner Reclamation Timeline</span>
+              <span>Space saved by cleanups</span>
             </h3>
             <span className="text-[11px] font-mono text-luminex-textMuted">
-              {cleanerTrends.length} audit entries
+              {cleanerTrends.length} cleanups
             </span>
           </div>
 
           {cleanerTrends.length === 0 ? (
             <div className="h-44 flex flex-col items-center justify-center text-luminex-textMuted text-xs font-mono space-y-2">
               <Clock className="w-8 h-8 opacity-40" />
-              <span>No disk clean sweeps recorded yet. Run a cleaner scan & execute to populate audit metrics.</span>
+              <span>No cleanups have been recorded yet.</span>
             </div>
           ) : (
             <div className="space-y-3 font-mono">
@@ -523,17 +523,17 @@ export const AnalyticsView: React.FC = () => {
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-mono font-bold text-luminex-text flex items-center space-x-2">
               <Cpu className="w-4 h-4 text-luminex-accent" />
-              <span>Periodic System Pressure Rollup</span>
+              <span>Recent PC activity</span>
             </h3>
             <span className="text-[11px] font-mono text-luminex-textMuted">
-              {systemTrends.length} rollups recorded
+              {systemTrends.length} readings saved
             </span>
           </div>
 
           {systemTrends.length === 0 ? (
             <div className="h-44 flex flex-col items-center justify-center text-luminex-textMuted text-xs font-mono space-y-2">
               <Clock className="w-8 h-8 opacity-40" />
-              <span>No telemetry sample rollups recorded yet. The background supervisor samples periodic loads every 60s.</span>
+              <span>No PC readings have been saved yet. New readings are saved about once a minute.</span>
             </div>
           ) : (
             <div className="space-y-3 font-mono">
@@ -547,15 +547,15 @@ export const AnalyticsView: React.FC = () => {
                       {new Date(s.timestamp_ms).toLocaleTimeString()}
                     </span>
                     <span className="text-luminex-text font-semibold">
-                      CPU: {s.cpu_percent.toFixed(1)}%
+                      Processor: {s.cpu_percent.toFixed(1)}%
                     </span>
                   </div>
                   <div className="flex items-center space-x-4">
                     <span className="text-luminex-text font-semibold">
-                      RAM: {s.ram_percent.toFixed(1)}%
+                      Memory: {s.ram_percent.toFixed(1)}%
                     </span>
                     <span className="text-luminex-accent font-semibold">
-                      GPU: {s.gpu_percent.toFixed(1)}%
+                      Graphics: {s.gpu_percent.toFixed(1)}%
                     </span>
                   </div>
                 </div>
@@ -572,59 +572,59 @@ export const AnalyticsView: React.FC = () => {
             <div className="flex items-center space-x-3 text-amber-400">
               <ShieldAlert className="w-6 h-6" />
               <h3 className="text-base font-bold text-luminex-text">
-                Prune Database Retention
+                Remove old history
               </h3>
             </div>
 
             <p className="text-xs text-luminex-textMuted">
-              Delete aged historical records to keep your local SQLite database compact and fast. Luminex will automatically execute a VACUUM to reclaim physical disk blocks.
+              Older saved history will be deleted from this PC to free up space. Choose how long to keep each type of history below.
             </p>
 
             <div className="space-y-3 text-xs">
               <div>
                 <label className="text-luminex-text block mb-1">
-                  Keep Network Daily Data For:
+                  Keep internet use history for:
                 </label>
                 <select
                   value={pruneNetDays}
                   onChange={(e) => setPruneNetDays(Number(e.target.value))}
                   className="w-full bg-luminex-surface border border-luminex-border rounded p-2 text-luminex-text"
                 >
-                  <option value={30}>30 Days</option>
-                  <option value={60}>60 Days</option>
-                  <option value={90}>90 Days (Recommended)</option>
-                  <option value={180}>180 Days</option>
+                  <option value={30}>30 days</option>
+                  <option value={60}>60 days</option>
+                  <option value={90}>90 days (recommended)</option>
+                  <option value={180}>180 days</option>
                 </select>
               </div>
 
               <div>
                 <label className="text-luminex-text block mb-1">
-                  Keep Cleaner Audit Records For:
+                  Keep cleanup history for:
                 </label>
                 <select
                   value={pruneCleanDays}
                   onChange={(e) => setPruneCleanDays(Number(e.target.value))}
                   className="w-full bg-luminex-surface border border-luminex-border rounded p-2 text-luminex-text"
                 >
-                  <option value={60}>60 Days</option>
-                  <option value={90}>90 Days</option>
-                  <option value={180}>180 Days (Recommended)</option>
-                  <option value={365}>365 Days</option>
+                  <option value={60}>60 days</option>
+                  <option value={90}>90 days</option>
+                  <option value={180}>180 days (recommended)</option>
+                  <option value={365}>365 days</option>
                 </select>
               </div>
 
               <div>
                 <label className="text-luminex-text block mb-1">
-                  Keep Periodic Telemetry Rollups For:
+                  Keep PC readings for:
                 </label>
                 <select
                   value={pruneTelemDays}
                   onChange={(e) => setPruneTelemDays(Number(e.target.value))}
                   className="w-full bg-luminex-surface border border-luminex-border rounded p-2 text-luminex-text"
                 >
-                  <option value={7}>7 Days</option>
-                  <option value={14}>14 Days</option>
-                  <option value={30}>30 Days (Recommended)</option>
+                  <option value={7}>7 days</option>
+                  <option value={14}>14 days</option>
+                  <option value={30}>30 days (recommended)</option>
                 </select>
               </div>
             </div>
@@ -643,7 +643,7 @@ export const AnalyticsView: React.FC = () => {
                 className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-black font-semibold text-xs rounded transition-all flex items-center space-x-1.5"
               >
                 {isPruning ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                <span>{isPruning ? "Pruning & Vacuuming..." : "Execute Prune"}</span>
+                <span>{isPruning ? "Removing old history…" : "Remove selected history"}</span>
               </button>
             </div>
           </div>
@@ -658,7 +658,7 @@ export const AnalyticsView: React.FC = () => {
               <div className="flex items-center space-x-2">
                 <Download className="w-5 h-5 text-luminex-accent" />
                 <h3 className="text-base font-bold text-luminex-text">
-                  Export Analytics ({exportFormat.toUpperCase()})
+                  Save a copy ({exportFormat === "csv" ? "spreadsheet" : "data file"})
                 </h3>
               </div>
               <button
@@ -681,7 +681,7 @@ export const AnalyticsView: React.FC = () => {
 
             <div className="flex items-center justify-between text-xs">
               <span className="text-luminex-textMuted">
-                {exportedContent?.length ?? 0} characters generated
+                {exportedContent?.length ?? 0} characters ready
               </span>
               <div className="flex items-center space-x-2">
                 <button
@@ -689,14 +689,14 @@ export const AnalyticsView: React.FC = () => {
                   className="flex items-center space-x-1.5 px-3 py-2 bg-luminex-surface border border-luminex-border text-luminex-text rounded hover:bg-luminex-border/40 transition-all"
                 >
                   {copySuccess ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copySuccess ? "Copied!" : "Copy to Clipboard"}</span>
+                  <span>{copySuccess ? "Copied!" : "Copy text"}</span>
                 </button>
                 <button
                   onClick={downloadExportFile}
                   className="flex items-center space-x-1.5 px-4 py-2 bg-luminex-accent text-black font-semibold rounded hover:bg-luminex-accent/90 transition-all"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Download File</span>
+                  <span>Download a copy</span>
                 </button>
               </div>
             </div>

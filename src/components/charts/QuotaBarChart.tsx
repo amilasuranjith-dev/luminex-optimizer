@@ -31,7 +31,7 @@ const getQuotaBarColor = (pct: number, status?: string): string => {
 export const QuotaBarChart: React.FC<QuotaBarChartProps> = ({
   data,
   height = 200,
-  emptyMessage = "No API key profiles added yet.",
+  emptyMessage = "No account keys have been saved yet.",
 }) => {
   if (data.length === 0) {
     return (
@@ -46,7 +46,7 @@ export const QuotaBarChart: React.FC<QuotaBarChartProps> = ({
 
   return (
     <ChartContainer
-      config={{ remainingPct: { label: "Remaining Quota", color: "#00ff88" } }}
+      config={{ remainingPct: { label: "Use left", color: "#00ff88" } }}
       style={{ height }}
     >
       <ResponsiveContainer width="100%" height="100%" minWidth={160} minHeight={100}>

@@ -64,21 +64,21 @@ describe("AiStudioView (S13)", () => {
   it("shows the disabled state and an enable action when the kill-switch is off", () => {
     useSettingsStore.setState((s) => ({ settings: { ...s.settings, enable_ai_studio: false } }));
     render(<AiStudioView />);
-    expect(screen.getByText(/AI Branding Studio is disabled/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Enable AI Studio/i })).toBeInTheDocument();
+    expect(screen.getByText(/AI writing tools are turned off/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Turn on AI writing/i })).toBeInTheDocument();
   });
 
   it("shows a loading state while status is being fetched", () => {
     useAiStudioStore.setState({ status: null, loading: true });
     render(<AiStudioView />);
-    expect(screen.getByText(/Loading AI Studio/i)).toBeInTheDocument();
+    expect(screen.getByText(/Loading writing tools/i)).toBeInTheDocument();
   });
 
   it("shows empty states for context and drafts before anything is generated", () => {
     render(<AiStudioView />);
-    expect(screen.getByText(/No context harvested yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing collected yet/i)).toBeInTheDocument();
     expect(screen.getByText(/No drafts yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/No saved generations yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/No saved drafts yet/i)).toBeInTheDocument();
   });
 
   it("shows an error banner that can be dismissed", () => {
@@ -92,10 +92,10 @@ describe("AiStudioView (S13)", () => {
   it("renders generated drafts, switches platform tabs, and never shows the API key", () => {
     useAiStudioStore.setState({ draft: draftFixture, drafts: [draftFixture], stage: "done" });
     render(<AiStudioView />);
-    const draftBox = screen.getByLabelText("Generated draft") as HTMLTextAreaElement;
+    const draftBox = screen.getByLabelText("Draft text") as HTMLTextAreaElement;
     expect(draftBox.value).toBe("LinkedIn draft text here");
     fireEvent.click(screen.getByRole("tab", { name: /Reel/i }));
-    expect((screen.getByLabelText("Generated draft") as HTMLTextAreaElement).value).toBe("Reel script here");
+    expect((screen.getByLabelText("Draft text") as HTMLTextAreaElement).value).toBe("Reel script here");
     expect(document.body.textContent).not.toContain("sk-kk-secret-9999");
     expect(screen.getByText(/AIzaS\.\.\.1234/)).toBeInTheDocument();
   });
@@ -103,7 +103,7 @@ describe("AiStudioView (S13)", () => {
   it("disables pipeline actions while a run is in progress", () => {
     useAiStudioStore.setState({ stage: "compressing" });
     render(<AiStudioView />);
-    expect(screen.getByRole("button", { name: /Running/i })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Preview context/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Creating drafts/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Preview what will be used/i })).toBeDisabled();
   });
 });

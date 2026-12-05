@@ -135,11 +135,11 @@ export const PortsView: React.FC = () => {
           <div className="flex items-center space-x-2">
             <Radio className="w-5 h-5 text-luminex-accent" />
             <h2 className="text-2xl font-semibold tracking-tight text-luminex-text">
-              Port Hunter
+              Network Connections
             </h2>
           </div>
           <p className="text-xs text-luminex-textMuted mt-1">
-            Inspect active connections and safely identify developer processes holding ports.
+            See which programs are using your network and stop a program if needed.
           </p>
         </div>
 
@@ -160,16 +160,16 @@ export const PortsView: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card><CardContent className="p-5">
           <div className="flex items-center justify-between text-sm text-muted-foreground mb-3">
-            <span>Total connections</span>
+            <span>Connections found</span>
             <Server className="w-4 h-4 text-luminex-accent" />
           </div>
           <div className="text-3xl font-semibold numeric text-luminex-text">{stats.total}</div>
-          <div className="text-xs text-muted-foreground mt-1">IPv4 and IPv6 endpoints</div>
+          <div className="text-xs text-muted-foreground mt-1">Programs using your network</div>
         </CardContent></Card>
 
         <Card><CardContent className="p-5">
           <div className="flex items-center justify-between text-sm text-muted-foreground mb-3">
-            <span>Listening ports</span>
+            <span>Waiting for connections</span>
             <Radio className="w-4 h-4 text-luminex-accent" />
           </div>
           <div className="text-3xl font-semibold numeric text-luminex-accent">{stats.listening}</div>
@@ -178,11 +178,11 @@ export const PortsView: React.FC = () => {
 
         <Card><CardContent className="p-5">
           <div className="flex items-center justify-between text-sm text-muted-foreground mb-3">
-            <span>Developer servers</span>
+            <span>Local project tools</span>
             <Zap className="w-4 h-4 text-luminex-accent" />
           </div>
           <div className="text-3xl font-semibold numeric text-luminex-text">{stats.dev}</div>
-          <div className="text-xs text-muted-foreground mt-1">Common local ports</div>
+          <div className="text-xs text-muted-foreground mt-1">Common connection numbers</div>
         </CardContent></Card>
 
         <Card><CardContent className="p-5">
@@ -191,7 +191,7 @@ export const PortsView: React.FC = () => {
             <Skull className="w-4 h-4 text-orange-500" />
           </div>
           <div className="text-3xl font-semibold numeric text-orange-500">{stats.zombies}</div>
-          <div className="text-xs text-muted-foreground mt-1">Developer processes to review</div>
+          <div className="text-xs text-muted-foreground mt-1">Programs you may want to check</div>
         </CardContent></Card>
       </div>
 
@@ -201,9 +201,9 @@ export const PortsView: React.FC = () => {
           {(
             [
               { id: "all", label: "All connections" },
-              { id: "listening", label: "Listening" },
-              { id: "established", label: "Established" },
-              { id: "dev", label: "Developer servers" },
+              { id: "listening", label: "Waiting for connections" },
+              { id: "established", label: "Connected" },
+              { id: "dev", label: "Local project tools" },
             ] as const
           ).map((tab) => (
             <button
@@ -226,7 +226,7 @@ export const PortsView: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search port, PID, process name..."
+            placeholder="Find a connection or program..."
             className="h-9 pl-9 sm:w-80"
           />
         </div>
@@ -238,25 +238,25 @@ export const PortsView: React.FC = () => {
         {error && (
           <div className="p-4 bg-red-500/10 border-b border-red-500/20 text-sm text-red-700 dark:text-red-300 flex items-center space-x-2">
             <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-            <span>Error loading socket table: {error}</span>
+            <span>Could not load connections: {error}</span>
           </div>
         )}
 
         {loading && sockets.length === 0 ? (
           <div className="p-12 text-center text-muted-foreground text-sm">
-            Reading active connections…
+            Checking active connections…
           </div>
         ) : filteredSockets.length === 0 ? (
           <div className="p-12 text-center text-muted-foreground text-sm">
-            No connections match these filters.
+            No connections match your choices.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <tr className="border-b border-luminex-border bg-luminex-surface/60 text-luminex-textMuted">
-                  <TableHead>Port</TableHead><TableHead>Protocol</TableHead><TableHead>Status</TableHead>
-                  <TableHead>Process</TableHead><TableHead>PID</TableHead><TableHead>Memory</TableHead>
+                  <TableHead>Connection #</TableHead><TableHead title="TCP or UDP connection type">Type</TableHead><TableHead>Status</TableHead>
+                  <TableHead>Program</TableHead><TableHead>Program #</TableHead><TableHead>Memory in use</TableHead>
                   <TableHead className="text-right">Action</TableHead>
                 </tr>
               </TableHeader>
@@ -287,12 +287,12 @@ export const PortsView: React.FC = () => {
 
                       <TableCell><Badge variant="outline">{s.protocol.toUpperCase()}</Badge></TableCell>
 
-                      <TableCell><Badge variant={s.state === "LISTEN" ? "success" : s.state === "ESTABLISHED" ? "default" : "outline"}>{s.state}</Badge></TableCell>
+                      <TableCell><Badge variant={s.state === "LISTEN" ? "success" : s.state === "ESTABLISHED" ? "default" : "outline"}>{s.state === "LISTEN" ? "Waiting" : s.state === "ESTABLISHED" ? "Connected" : s.state}</Badge></TableCell>
 
                       <TableCell>
                         <div className="font-bold text-luminex-text">{s.process_name}</div>
                         {isProtected && (
-                          <span className="text-[10px] text-amber-400">System Protected</span>
+                          <span className="text-[10px] text-amber-400">Important system program</span>
                         )}
                       </TableCell>
 
@@ -318,7 +318,7 @@ export const PortsView: React.FC = () => {
                             className="ml-auto"
                           >
                             <Skull className="w-3 h-3 text-red-400" />
-                            <span>Stop process</span>
+                            <span>Stop program</span>
                           </Button>
                         )}
                       </TableCell>
@@ -344,21 +344,21 @@ export const PortsView: React.FC = () => {
             <DialogHeader className="border-b border-border pb-4 pr-8">
               <div className="flex items-center gap-2 text-destructive">
                 <Skull className="w-5 h-5" />
-                <DialogTitle>Stop this process?</DialogTitle>
+                <DialogTitle>Stop this program?</DialogTitle>
               </div>
               <DialogDescription>
-                Review the process details and choose whether to stop it gracefully or immediately.
+                Review the details before stopping it. You can let it close normally or force it to stop.
               </DialogDescription>
             </DialogHeader>
 
             {/* Target Process Details */}
             <div className="p-4 rounded-lg border border-border bg-muted/50 space-y-3 text-sm">
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Process</span>
+                <span className="text-muted-foreground">Program</span>
                 <span className="font-medium text-foreground">{killPreview.name}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Process ID</span>
+                <span className="text-muted-foreground">Program number</span>
                 <span className="font-mono text-primary font-semibold">{killPreview.pid}</span>
               </div>
               <div className="flex justify-between">
@@ -366,7 +366,7 @@ export const PortsView: React.FC = () => {
                 <span className="font-mono">{(killPreview.memory_bytes / 1024 / 1024).toFixed(1)} MB</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Ports</span>
+                <span className="text-muted-foreground">Connection numbers</span>
                 <span className="font-mono text-primary">
                   {killPreview.ports.map((p) => `:${p}`).join(", ") || "None"}
                 </span>
@@ -383,7 +383,7 @@ export const PortsView: React.FC = () => {
               <div className="space-y-1">
                 <div className="text-xs text-muted-foreground flex items-center gap-1">
                   <HelpCircle className="w-3 h-3" />
-                  <span>Command line (secrets redacted)</span>
+                  <span>Program details (private text hidden)</span>
                 </div>
                 <div className="p-3 rounded-lg bg-muted border border-border text-xs font-mono text-muted-foreground break-all max-h-20 overflow-y-auto">
                   {killPreview.command_line}
@@ -408,7 +408,7 @@ export const PortsView: React.FC = () => {
                   onChange={(e) => setTreeKill(e.target.checked)}
                     className="rounded border-input bg-background text-primary focus:ring-2 focus:ring-ring"
                 />
-                <span>Terminate child processes (process tree)</span>
+                <span>Also stop programs started by it</span>
               </label>
 
               <label className="flex items-center space-x-2 text-luminex-text cursor-pointer">
@@ -418,7 +418,7 @@ export const PortsView: React.FC = () => {
                   onChange={(e) => setForceKill(e.target.checked)}
                     className="rounded border-input bg-background text-destructive focus:ring-2 focus:ring-ring"
                 />
-                <span>Force immediate termination (skip graceful WM_CLOSE)</span>
+                <span>Force it to stop now (unsaved work may be lost)</span>
               </label>
             </div>
 
@@ -458,12 +458,12 @@ export const PortsView: React.FC = () => {
                   {killLoading ? (
                     <>
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Stopping...</span>
+                      <span>Stopping…</span>
                     </>
                   ) : (
                     <>
                       <Skull className="w-3.5 h-3.5" />
-                      <span>Stop process</span>
+                      <span>Stop program</span>
                     </>
                   )}
                 </Button>

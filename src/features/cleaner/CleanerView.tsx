@@ -37,26 +37,26 @@ const CATEGORY_META: Record<
   }
 > = {
   SystemJunk: {
-    title: "System Junk",
-    description: "Windows Temp, WER Crash Dumps, User Temp",
+    title: "Temporary Windows files",
+    description: "Temporary files and Windows error reports.",
     icon: HardDrive,
     risk: "Safe",
   },
   BrowserCaches: {
-    title: "Browser Caches",
-    description: "Chrome, Edge, Brave disk cache files (in-use files safely skipped)",
+    title: "Browser temporary files",
+    description: "Temporary files from Chrome, Edge, and Brave. Files in use are skipped.",
     icon: Globe,
     risk: "Safe",
   },
   DevCaches: {
-    title: "Developer Caches",
-    description: "npm-cache, gradle transforms-3, pip cache (preserves credentials)",
+    title: "Project build leftovers",
+    description: "Temporary files from project tools. Saved passwords and keys are kept.",
     icon: Code,
     risk: "Moderate",
   },
   OemLeftovers: {
-    title: "OEM Residues",
-    description: "C:\\SWSetup and installer residual cache files",
+    title: "Old installer files",
+    description: "Leftover files from Windows and app installers.",
     icon: FolderOpen,
     risk: "Moderate",
   },
@@ -109,16 +109,15 @@ export const CleanerView: React.FC = () => {
       <div className="space-y-6">
         <div className="p-8 text-center bg-gray-900/60 rounded-xl border border-gray-800">
           <Shield className="w-12 h-12 text-gray-500 mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-gray-200 mb-2">System Cleaner is Disabled</h2>
+          <h2 className="text-xl font-bold text-gray-200 mb-2">File cleanup is turned off</h2>
           <p className="text-gray-400 max-w-md mx-auto mb-6 text-sm">
-            The System Cleaner module is currently paused. Enable it to run disk space previews,
-            safe simulation dry-runs, and system cache cleaning.
+            Turn it on to find temporary files, review what can be removed, and clean up space.
           </p>
           <button
             onClick={() => void updateSetting("enable_cleaner", "true")}
             className="px-6 py-2.5 bg-luminex-primary text-black font-semibold rounded-lg hover:bg-luminex-primary/90 transition shadow-lg shadow-luminex-primary/20"
           >
-            Enable Cleaner Module
+            Turn on file cleanup
           </button>
         </div>
       </div>
@@ -127,7 +126,7 @@ export const CleanerView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Top Banner: Developer Shield Guarantee */}
+      {/* Safety information */}
       <div className="bg-gradient-to-r from-gray-900/90 via-gray-900/80 to-gray-900/90 p-4 rounded-xl border border-luminex-primary/30 shadow-lg relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -136,20 +135,13 @@ export const CleanerView: React.FC = () => {
             </div>
             <div>
               <h2 className="text-base font-bold text-gray-100 flex items-center gap-2">
-                Developer Shield Active
+                Important files are protected
                 <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                   Protected
                 </span>
               </h2>
               <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">
-                Hardware-enforced deny list protects{" "}
-                <code className="text-gray-300 font-mono">.git</code>,{" "}
-                <code className="text-gray-300 font-mono">.ssh</code>,{" "}
-                <code className="text-gray-300 font-mono">.aws</code>,{" "}
-                <code className="text-gray-300 font-mono">.azure</code>,{" "}
-                <code className="text-gray-300 font-mono">.kube</code>,{" "}
-                <code className="text-gray-300 font-mono">.env*</code>,{" "}
-                Android SDKs, and VM images (<code className="text-gray-300 font-mono">.vhdx</code>).
+                We skip project folders, sign-in files, Android tools, and virtual machine drives.
               </p>
             </div>
           </div>
@@ -163,7 +155,7 @@ export const CleanerView: React.FC = () => {
               }`}
             >
               <History className="w-3.5 h-3.5" />
-              Audit Log ({auditHistory.length})
+              Cleaning history ({auditHistory.length})
             </button>
           </div>
         </div>
@@ -174,9 +166,9 @@ export const CleanerView: React.FC = () => {
         <div className="bg-gray-900/60 rounded-xl border border-gray-800 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-bold text-gray-200">Cleaning Audit History</h3>
+              <h3 className="text-sm font-bold text-gray-200">Cleaning history</h3>
               <p className="text-xs text-gray-400">
-                Immutable ledger of all dry-run previews and permanent operations.
+                A record of cleanup previews and completed cleanups.
               </p>
             </div>
             <button
@@ -191,7 +183,7 @@ export const CleanerView: React.FC = () => {
 
           {auditHistory.length === 0 ? (
             <div className="text-center py-12 text-gray-500 text-xs">
-              No audit records found yet. Run a preview or cleaning pass to record entries.
+              No history yet. Preview files or clean them to add a record here.
             </div>
           ) : (
             <div className="overflow-x-auto max-h-[500px]">
@@ -199,10 +191,10 @@ export const CleanerView: React.FC = () => {
                 <thead className="bg-gray-950 text-gray-400 uppercase tracking-wider font-mono text-[10px] sticky top-0">
                   <tr>
                     <th className="py-2.5 px-3">Time</th>
-                    <th className="py-2.5 px-3">Mode</th>
-                    <th className="py-2.5 px-3">Category</th>
-                    <th className="py-2.5 px-3">Path</th>
-                    <th className="py-2.5 px-3 text-right">Freed</th>
+                    <th className="py-2.5 px-3">Action</th>
+                    <th className="py-2.5 px-3">File type</th>
+                    <th className="py-2.5 px-3">Location</th>
+                    <th className="py-2.5 px-3 text-right">Space saved</th>
                     <th className="py-2.5 px-3 text-center">Status</th>
                   </tr>
                 </thead>
@@ -220,10 +212,12 @@ export const CleanerView: React.FC = () => {
                               : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
                           }`}
                         >
-                          {entry.mode}
+                          {entry.mode === "dry_run" ? "Preview" : "Cleanup"}
                         </span>
                       </td>
-                      <td className="py-2 px-3 text-gray-300">{entry.category}</td>
+                      <td className="py-2 px-3 text-gray-300">
+                        {CATEGORY_META[entry.category as CleanCategory]?.title ?? entry.category}
+                      </td>
                       <td className="py-2 px-3 text-gray-400 truncate max-w-xs" title={entry.path}>
                         {entry.path}
                       </td>
@@ -232,9 +226,9 @@ export const CleanerView: React.FC = () => {
                       </td>
                       <td className="py-2 px-3 text-center">
                         {entry.success ? (
-                          <span className="text-emerald-400 font-bold">OK</span>
+                          <span className="text-emerald-400 font-bold">Done</span>
                         ) : (
-                          <span className="text-red-400 font-bold">SKIPPED</span>
+                          <span className="text-red-400 font-bold">Skipped</span>
                         )}
                       </td>
                     </tr>
@@ -254,15 +248,15 @@ export const CleanerView: React.FC = () => {
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
                   <h4 className="text-sm font-bold text-emerald-300">
-                    {lastReport.dry_run ? "Dry-Run Simulation Complete" : "Clean Execution Succeeded"}
+                    {lastReport.dry_run ? "Preview complete" : "Cleanup complete"}
                   </h4>
                   <p className="text-xs text-gray-300 mt-1">
-                    {lastReport.dry_run ? "Simulated reclaim of" : "Permanently freed"}{" "}
+                    {lastReport.dry_run ? "Could save" : "Saved"}{" "}
                     <strong className="text-white font-mono">{formatBytes(lastReport.freed_bytes)}</strong>{" "}
                     across <strong className="text-white">{lastReport.deleted_count}</strong> items.
                     {lastReport.skipped_count > 0 && (
                       <span className="text-amber-400 ml-2">
-                        ({lastReport.skipped_count} locked or protected paths safely skipped)
+                        ({lastReport.skipped_count} locked or protected items were skipped)
                       </span>
                     )}
                   </p>
@@ -312,7 +306,7 @@ export const CleanerView: React.FC = () => {
                     </p>
                   </div>
                   <div className="mt-4 pt-3 border-t border-gray-800 flex items-center justify-between text-[11px]">
-                    <span className="text-gray-500 font-mono">Risk Level</span>
+                    <span className="text-gray-500 font-mono">Safety</span>
                     <span
                       className={`font-semibold px-2 py-0.5 rounded-full ${
                         meta.risk === "Safe"
@@ -331,7 +325,7 @@ export const CleanerView: React.FC = () => {
           {/* Scan Action Controls */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 bg-gray-900/60 rounded-xl border border-gray-800">
             <div className="text-xs text-gray-400">
-              Selected categories:{" "}
+              File types selected:{" "}
               <strong className="text-gray-200 font-mono">{selectedCategories.length}</strong> of 4
             </div>
             <button
@@ -340,7 +334,7 @@ export const CleanerView: React.FC = () => {
               className="flex items-center gap-2 px-6 py-2.5 bg-luminex-primary text-black font-semibold rounded-lg hover:bg-luminex-primary/90 disabled:opacity-50 transition shadow-lg shadow-luminex-primary/20 text-xs tracking-wide uppercase"
             >
               <Play className={`w-3.5 h-3.5 fill-black ${isScanning ? "animate-spin" : ""}`} />
-              {isScanning ? "Scanning Allowlisted Roots..." : "Scan Selected Roots"}
+              {isScanning ? "Looking for safe-to-remove files…" : "Find files to review"}
             </button>
           </div>
 
@@ -358,10 +352,9 @@ export const CleanerView: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-sm font-bold text-gray-100">
-                      Scan Results Preview
+                      Files found
                     </h3>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-gray-800 text-gray-400 border border-gray-700">
-                      Plan ID: {previewPlan.plan_id}
                     </span>
                   </div>
                   <p className="text-xs text-gray-400 mt-1">
@@ -392,7 +385,7 @@ export const CleanerView: React.FC = () => {
                       className="text-xs font-medium text-gray-200 cursor-pointer flex items-center gap-1.5"
                     >
                       <Sparkles className="w-3 h-3 text-cyan-400" />
-                      Dry Run Simulation
+                      Preview only (do not delete)
                     </label>
                   </div>
 
@@ -413,10 +406,10 @@ export const CleanerView: React.FC = () => {
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     {isExecuting
-                      ? "Cleaning..."
+                      ? "Cleaning…"
                       : dryRun
-                      ? `Simulate Clean (${formatBytes(totalSelectedBytes)})`
-                      : `Permanent Clean (${formatBytes(totalSelectedBytes)})`}
+                      ? `Preview cleanup (${formatBytes(totalSelectedBytes)})`
+                      : `Delete selected files (${formatBytes(totalSelectedBytes)})`}
                   </button>
                 </div>
               </div>
@@ -464,9 +457,9 @@ export const CleanerView: React.FC = () => {
                           className="rounded bg-gray-800 border-gray-700 text-luminex-primary focus:ring-0"
                         />
                       </th>
-                      <th className="py-2.5 px-3">Path</th>
-                      <th className="py-2.5 px-3">Category</th>
-                      <th className="py-2.5 px-3">Risk</th>
+                      <th className="py-2.5 px-3">Location</th>
+                      <th className="py-2.5 px-3">File type</th>
+                      <th className="py-2.5 px-3">Safety</th>
                       <th className="py-2.5 px-3 text-right">Size</th>
                     </tr>
                   </thead>
@@ -492,7 +485,9 @@ export const CleanerView: React.FC = () => {
                           <td className="py-2 px-3 text-gray-300 truncate max-w-sm" title={cand.path}>
                             {cand.path}
                           </td>
-                          <td className="py-2 px-3 text-gray-400">{cand.category}</td>
+                          <td className="py-2 px-3 text-gray-400">
+                            {CATEGORY_META[cand.category as CleanCategory]?.title ?? cand.category}
+                          </td>
                           <td className="py-2 px-3">
                             <span
                               className={`px-1.5 py-0.5 rounded text-[10px] font-sans font-bold ${
@@ -525,18 +520,18 @@ export const CleanerView: React.FC = () => {
             <div className="flex items-center gap-3 text-red-400">
               <AlertTriangle className="w-6 h-6 shrink-0" />
               <h3 className="text-base font-bold text-gray-100">
-                Confirm Permanent Deletion
+                Delete these files?
               </h3>
             </div>
             <p className="text-xs text-gray-300 leading-relaxed">
-              You are about to permanently delete{" "}
+              You are about to delete{" "}
               <strong className="text-white font-mono">{selectedPaths.size}</strong> selected items
               totaling{" "}
               <strong className="text-red-400 font-mono">{formatBytes(totalSelectedBytes)}</strong>.
             </p>
             <div className="p-3 bg-red-950/20 border border-red-500/20 rounded-lg text-[11px] text-gray-400 leading-relaxed">
-              Developer Shield active: sensitive repositories (.git), credentials, and VM images
-              are guarded and will not be touched.
+              Important project files, sign-in details, and virtual machine drives are protected
+              and will not be touched.
             </div>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
@@ -553,7 +548,7 @@ export const CleanerView: React.FC = () => {
                 disabled={isExecuting}
                 className="px-5 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold rounded-lg transition shadow-lg shadow-red-600/30"
               >
-                Permanently Clean
+                Delete files
               </button>
             </div>
           </div>

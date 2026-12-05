@@ -35,7 +35,7 @@ export const StorageDonutChart: React.FC<StorageDonutChartProps> = ({
         className="flex items-center justify-center rounded-xl border border-dashed border-emerald-500/20 bg-luminex-void/40 text-xs text-luminex-textMuted"
         style={{ height }}
       >
-        No reclaimable storage breakdown yet.
+        No space to free up yet.
       </div>
     );
   }

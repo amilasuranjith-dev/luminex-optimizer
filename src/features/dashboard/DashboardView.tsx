@@ -57,20 +57,20 @@ export const DashboardView: React.FC = () => {
           </div>
           <div>
             <h2 className="text-base font-bold tracking-tight text-luminex-text">
-              Hardware Telemetry HUD
+              PC Usage
             </h2>
             <p className="text-xs text-luminex-textMuted">
-              Live 1s native Rust sensor feed · CPU, RAM, GPU &amp; Thermal monitors
+              Processor, memory, graphics card, and temperature readings
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant={settings.enable_telemetry ? "success" : "secondary"}>
-            {settings.enable_telemetry ? "LIVE 1Hz STREAM" : "SAMPLER STOPPED"}
+            {settings.enable_telemetry ? "UPDATING EVERY SECOND" : "UPDATES PAUSED"}
           </Badge>
           {snapshot && (
             <Badge variant="cyan" className="numeric">
-              {snapshot.gpu.vendor} ({snapshot.gpu.source})
+              {snapshot.gpu.vendor}
             </Badge>
           )}
         </div>
@@ -82,18 +82,17 @@ export const DashboardView: React.FC = () => {
           <PowerOff className="w-10 h-10 text-luminex-textMuted" />
           <div>
             <h3 className="text-sm font-bold text-luminex-text">
-              Hardware telemetry is disabled
+              PC readings are turned off
             </h3>
             <p className="text-xs text-luminex-textMuted mt-1 max-w-md">
-              The telemetry sampler thread has been stopped and all channel resources released.
-              Background CPU consumption is 0%.
+              Live readings have stopped. Turn them on whenever you want to check your PC.
             </p>
           </div>
           <button
             onClick={() => void updateSetting("enable_telemetry", "true")}
             className="px-4 py-2 rounded-lg bg-[#00ff88] text-[#04110b] font-semibold text-xs hover:opacity-90 shadow-glow"
           >
-            Enable telemetry
+            Turn on PC readings
           </button>
         </div>
       ) : loading && !snapshot ? (
@@ -115,7 +114,7 @@ export const DashboardView: React.FC = () => {
           {error && (
             <div className="p-3.5 rounded-xl border border-red-500/40 bg-red-950/30 text-red-300 text-xs flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>Telemetry degraded: {error}</span>
+              <span>Some PC readings are unavailable: {error}</span>
             </div>
           )}
 
@@ -125,15 +124,15 @@ export const DashboardView: React.FC = () => {
               <div className="w-full flex items-center justify-between mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-luminex-textMuted flex items-center gap-1.5">
                   <Cpu className="w-3.5 h-3.5 text-[#00ff88]" />
-                  CPU utilization
+                  Processor use
                 </span>
                 <Badge variant="success" className="numeric">
-                  1s poll
+                  Updated every second
                 </Badge>
               </div>
               <RadialGaugeMeter
                 value={cpuPct}
-                label="CPU Load"
+                label="Processor use"
                 sublabel="Processor"
                 accentColor="#00ff88"
               />
@@ -143,7 +142,7 @@ export const DashboardView: React.FC = () => {
               <div className="w-full flex items-center justify-between mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-luminex-textMuted flex items-center gap-1.5">
                   <MemoryStick className="w-3.5 h-3.5 text-[#10b981]" />
-                  System memory
+                  Memory in use
                 </span>
                 <span className="text-[11px] text-luminex-textMuted numeric">
                   {formatGb(snapshot?.cpu_memory.ram_used_bytes ?? 0)} /{" "}
@@ -152,7 +151,7 @@ export const DashboardView: React.FC = () => {
               </div>
               <RadialGaugeMeter
                 value={ramPct}
-                label="RAM Used"
+                label="Memory used"
                 sublabel={`${formatGb(snapshot?.cpu_memory.ram_used_bytes ?? 0)} GB`}
                 accentColor="#10b981"
               />
@@ -162,15 +161,15 @@ export const DashboardView: React.FC = () => {
               <div className="w-full flex items-center justify-between mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-luminex-textMuted flex items-center gap-1.5">
                   <Activity className="w-3.5 h-3.5 text-[#06b6d4]" />
-                  GPU usage
+                  Graphics card use
                 </span>
                 <span className="text-[11px] text-cyan-300 numeric">
-                  {snapshot?.gpu.source ?? "PDH"}
+                  {snapshot?.gpu.vendor ?? "Graphics card"}
                 </span>
               </div>
               <RadialGaugeMeter
                 value={gpuPct}
-                label="GPU Engine"
+                label="Graphics card use"
                 sublabel={snapshot?.gpu.vendor ?? "Display"}
                 accentColor="#06b6d4"
               />
@@ -183,21 +182,21 @@ export const DashboardView: React.FC = () => {
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <h3 className="text-sm font-semibold text-luminex-text">
-                    60-Second System Load Telemetry
+                    PC use in the last minute
                   </h3>
                   <p className="text-[11px] text-luminex-textMuted">
-                    Bounded 60-point ring buffer · hover for exact per-second percentages
+                    Move your pointer over the chart to see each reading.
                   </p>
                 </div>
                 <div className="flex items-center gap-3 text-[11px] text-luminex-textMuted">
                   <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[#00ff88]" /> CPU
+                    <span className="h-2 w-2 rounded-full bg-[#00ff88]" /> Processor
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[#10b981]" /> RAM
+                    <span className="h-2 w-2 rounded-full bg-[#10b981]" /> Memory
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[#06b6d4]" /> GPU
+                    <span className="h-2 w-2 rounded-full bg-[#06b6d4]" /> Graphics
                   </span>
                 </div>
               </div>
@@ -208,9 +207,9 @@ export const DashboardView: React.FC = () => {
                 height={210}
                 valueFormatter={(val) => `${Number(val).toFixed(1)}%`}
                 series={[
-                  { key: "cpu", label: "CPU Load", color: "#00ff88" },
-                  { key: "ram", label: "RAM Used", color: "#10b981" },
-                  { key: "gpu", label: "GPU Engine", color: "#06b6d4" },
+                  { key: "cpu", label: "Processor use", color: "#00ff88" },
+                  { key: "ram", label: "Memory used", color: "#10b981" },
+                  { key: "gpu", label: "Graphics card use", color: "#06b6d4" },
                 ]}
               />
             </div>
@@ -220,10 +219,10 @@ export const DashboardView: React.FC = () => {
               <div className="mb-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-luminex-text">
                   <Flame className="w-4 h-4 text-[#00ff88]" />
-                  <span>Hardware temperatures</span>
+                  <span>PC temperature</span>
                 </div>
                 <p className="text-[11px] text-luminex-textMuted mt-0.5">
-                  Honest sensor labelling · no fabricated readings or kernel drivers
+                  Only temperatures reported by your hardware are shown.
                 </p>
               </div>
 
@@ -233,7 +232,7 @@ export const DashboardView: React.FC = () => {
                     value={cpuTemp}
                     max={105}
                     unit="°C"
-                    label="CPU Temp"
+                    label="Processor temperature"
                     sublabel={snapshot?.thermals.cpu_temp_label ?? "Unavailable"}
                     accentColor="#00ff88"
                     size={126}
@@ -244,7 +243,7 @@ export const DashboardView: React.FC = () => {
                     value={gpuTemp}
                     max={100}
                     unit="°C"
-                    label="GPU Temp"
+                    label="Graphics card temperature"
                     sublabel={snapshot?.thermals.gpu_temp_label ?? "Unavailable"}
                     accentColor="#06b6d4"
                     size={126}

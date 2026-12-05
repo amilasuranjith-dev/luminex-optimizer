@@ -9,14 +9,14 @@ export interface ArtifactKindSlice {
 }
 
 const KIND_LABELS: Record<ArtifactKind, string> = {
-  NodeModules: "node_modules",
-  NextBuild: "Next.js build",
-  TurboCache: "Turborepo cache",
-  ViteCache: "Vite cache",
-  DistOutput: "dist output",
-  BuildOutput: "build output",
-  RustTarget: "Rust target",
-  GradleCache: "Gradle cache",
+  NodeModules: "Project packages",
+  NextBuild: "Next.js temporary files",
+  TurboCache: "Project build cache",
+  ViteCache: "Vite temporary files",
+  DistOutput: "Finished project files",
+  BuildOutput: "Build files",
+  RustTarget: "Rust build files",
+  GradleCache: "Java and Android build files",
 };
 
 // Cyber-Emerald HUD palette: one hue per artifact family.

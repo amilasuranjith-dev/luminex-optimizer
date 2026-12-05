@@ -34,7 +34,7 @@ export const NeonAreaChart: React.FC<NeonAreaChartProps> = ({
   yDomain = [0, "auto"],
   valueFormatter,
   labelFormatter,
-  emptyMessage = "Awaiting telemetry stream...",
+  emptyMessage = "Waiting for readings…",
 }) => {
   const idPrefix = useId().replace(/:/g, "");
 

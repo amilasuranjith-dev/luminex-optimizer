@@ -78,15 +78,15 @@ const draftTextFor = (draft: StudioDraft, tab: OutputTab): string | null => {
 const DisabledCard: React.FC<{ onEnable: () => void }> = ({ onEnable }) => (
   <div className="hud-card p-10 flex flex-col items-center justify-center text-center space-y-4">
     <Power className="w-10 h-10 text-luminex-textMuted" aria-hidden="true" />
-    <h3 className="text-sm font-bold text-luminex-text">AI Branding Studio is disabled</h3>
+    <h3 className="text-sm font-bold text-luminex-text">AI writing tools are turned off</h3>
     <p className="text-xs text-luminex-textMuted max-w-md">
-      The module is off, so no context is harvested and no provider is called.
+      Turn them on to gather your notes and project history and create draft posts.
     </p>
     <button
       onClick={onEnable}
       className="px-4 py-2 rounded-lg bg-[#00ff88] text-[#04110b] font-bold text-xs hover:opacity-90"
     >
-      Enable AI Studio
+      Turn on AI writing
     </button>
   </div>
 );
@@ -224,18 +224,19 @@ export const AiStudioView: React.FC = () => {
         <div className="flex items-center gap-3">
           <Sparkles className="w-5 h-5 text-[#00ff88]" aria-hidden="true" />
           <div>
-            <h2 className="text-base font-bold text-luminex-text tracking-tight">AI Branding Studio</h2>
+            <h2 className="text-base font-bold text-luminex-text tracking-tight">AI Writing Studio</h2>
             <p className="text-xs text-luminex-textMuted">
-              Local notes and commits, compressed by Gemini, drafted by Claude Haiku. Saves to CAREER-HUB/posts.
+              Create social posts and short video scripts from your notes and project history.
+              Drafts are saved to CAREER-HUB/posts.
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={status?.has_gemini_key ? "success" : "warning"}>
-            Gemini {status?.has_gemini_key ? status.gemini_key_masked ?? "key set" : "key missing"}
+            Gemini access {status?.has_gemini_key ? status.gemini_key_masked ?? "key saved" : "key needed"}
           </Badge>
           <Badge variant={status?.active_claude_label ? "cyan" : "warning"}>
-            Claude {status?.active_claude_label ?? "no active key"}
+            Claude {status?.active_claude_label ?? "no key chosen"}
           </Badge>
           <button
             onClick={() => void loadStatus()}
@@ -261,7 +262,7 @@ export const AiStudioView: React.FC = () => {
       )}
 
       {!status && loading && (
-        <div className="hud-card p-10 text-center text-sm text-luminex-textMuted">Loading AI Studio…</div>
+        <div className="hud-card p-10 text-center text-sm text-luminex-textMuted">Loading writing tools…</div>
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
@@ -269,10 +270,10 @@ export const AiStudioView: React.FC = () => {
         <div className="hud-card p-5 space-y-4">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-luminex-text">
             <FolderOpen className="w-4 h-4 text-[#00ff88]" aria-hidden="true" />
-            Sources & Keys
+            Notes and access keys
           </div>
           <label className="block space-y-1">
-            <span className="text-[11px] text-luminex-textMuted">Learning vault folder</span>
+            <span className="text-[11px] text-luminex-textMuted">Learning notes folder</span>
             <input
               value={vault}
               onChange={(e) => setVault(e.target.value)}
@@ -280,7 +281,7 @@ export const AiStudioView: React.FC = () => {
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-[11px] text-luminex-textMuted">CAREER-HUB root</span>
+            <span className="text-[11px] text-luminex-textMuted">Daily notes folder</span>
             <input
               value={careerRoot}
               onChange={(e) => setCareerRoot(e.target.value)}
@@ -288,7 +289,7 @@ export const AiStudioView: React.FC = () => {
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-[11px] text-luminex-textMuted">Gemini model</span>
+            <span className="text-[11px] text-luminex-textMuted">Gemini writing model</span>
             <input
               value={model}
               onChange={(e) => setModel(e.target.value)}
@@ -296,7 +297,7 @@ export const AiStudioView: React.FC = () => {
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-[11px] text-luminex-textMuted">Git project folders (one per line, must contain .git)</span>
+            <span className="text-[11px] text-luminex-textMuted">Project folders (one per line)</span>
             <textarea
               rows={4}
               value={projectsText}
@@ -308,20 +309,20 @@ export const AiStudioView: React.FC = () => {
             onClick={() => void handleSaveConfig()}
             className="w-full px-3 py-2 rounded-lg border border-cyan-400/40 bg-cyan-500/10 text-cyan-300 text-xs font-semibold hover:bg-cyan-500/20"
           >
-            Save sources
+            Save folders
           </button>
 
           <div className="pt-3 border-t border-emerald-500/15 space-y-2">
             <div className="flex items-center gap-2 text-[11px] text-luminex-textMuted">
               <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
-              Gemini API key (stored locally, never shown again)
+              Gemini access key (saved on this PC and hidden)
             </div>
             <input
               type="password"
               autoComplete="off"
               value={geminiKey}
               onChange={(e) => setGeminiKey(e.target.value)}
-              placeholder={status?.has_gemini_key ? "Replace stored key" : "Paste AI Studio key"}
+              placeholder={status?.has_gemini_key ? "Replace saved key" : "Enter your Gemini key"}
               className="w-full rounded-md bg-luminex-panelHover border border-emerald-500/20 px-2 py-1.5 text-xs text-luminex-text"
             />
             <div className="flex gap-2">
@@ -362,7 +363,7 @@ export const AiStudioView: React.FC = () => {
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="block text-[11px] text-luminex-textMuted">Platform</span>
+                <span className="block text-[11px] text-luminex-textMuted">Where to post</span>
                 <select
                   value={platform}
                   onChange={(e) => setPlatform(e.target.value as StudioPlatform)}
@@ -380,22 +381,22 @@ export const AiStudioView: React.FC = () => {
                 disabled={running}
                 className="px-3 py-2 rounded-lg border border-emerald-500/30 bg-luminex-panelHover text-xs text-luminex-text hover:border-[#00ff88] disabled:opacity-40"
               >
-                Preview context
+                Preview what will be used
               </button>
               <button
                 onClick={() => void runPipeline(projects)}
                 disabled={running}
                 className="px-4 py-2 rounded-lg bg-[#00ff88] text-[#04110b] font-bold text-xs hover:opacity-90 disabled:opacity-40"
               >
-                {running ? "Running…" : "Run pipeline"}
+                {running ? "Creating drafts…" : "Create drafts"}
               </button>
             </div>
 
-            <ol className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px]" aria-label="Pipeline status">
+            <ol className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px]" aria-label="Draft progress">
               {[
-                { key: "harvesting" as const, label: "1. Harvest context" },
-                { key: "compressing" as const, label: "2. Gemini compresses" },
-                { key: "drafting" as const, label: "3. Claude drafts" },
+                { key: "harvesting" as const, label: "1. Gather information" },
+                { key: "compressing" as const, label: "2. Prepare notes" },
+                { key: "drafting" as const, label: "3. Write drafts" },
                 { key: "done" as const, label: "4. Ready" },
               ].map((step) => {
                 const state = stepState(stage, step.key);
@@ -414,16 +415,16 @@ export const AiStudioView: React.FC = () => {
               })}
             </ol>
             {stage === "error" && (
-              <p className="text-xs text-red-300">The pipeline stopped. Fix the issue above and run again.</p>
+              <p className="text-xs text-red-300">Draft creation stopped. Fix the issue above and try again.</p>
             )}
           </div>
 
           {/* Context preview */}
           <div className="hud-card p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-luminex-text">Context preview</h3>
+            <h3 className="text-sm font-semibold text-luminex-text">Information preview</h3>
             {!preview && (
               <p className="text-xs text-luminex-textMuted">
-                No context harvested yet. Preview to see exactly what leaves your machine before any provider call.
+                Nothing collected yet. Preview the information before it is sent to an AI service.
               </p>
             )}
             {preview && (
@@ -432,15 +433,15 @@ export const AiStudioView: React.FC = () => {
                   {preview.sources.map((s) => (
                     <Badge key={s.label} variant={s.truncated ? "warning" : "outline"}>
                       {s.label} · {formatBytes(s.bytes)}
-                      {s.truncated ? " (capped)" : ""}
+                      {s.truncated ? " (limited)" : ""}
                     </Badge>
                   ))}
-                  {preview.sources.length === 0 && <Badge variant="warning">No sources found</Badge>}
+                  {preview.sources.length === 0 && <Badge variant="warning">No information found</Badge>}
                 </div>
                 {preview.git_projects.map((g) => (
                   <p key={g.name} className="text-xs text-luminex-textMuted">
                     <span className="font-mono text-luminex-text">{g.name}</span> ·{" "}
-                    {g.ok ? `${g.commit_lines} recent commits` : `git unavailable: ${g.message}`}
+                    {g.ok ? `${g.commit_lines} recent project changes` : `Project history unavailable: ${g.message}`}
                   </p>
                 ))}
                 {preview.notes.map((n) => (
@@ -461,13 +462,13 @@ export const AiStudioView: React.FC = () => {
               <h3 className="text-sm font-semibold text-luminex-text">Drafts</h3>
               {hooks && (
                 <span className="text-[11px] text-luminex-textMuted">
-                  Hooks from {hooks.gemini_model} · {hooks.source_count} sources
+                  Writing ideas from {hooks.gemini_model} · {hooks.source_count} sources
                 </span>
               )}
             </div>
             {!draft && (
               <p className="text-xs text-luminex-textMuted">
-                {running ? "Generating drafts…" : "No drafts yet. Run the pipeline to create LinkedIn, FB/IG and Reel drafts."}
+                {running ? "Writing drafts…" : "No drafts yet. Create drafts for LinkedIn, Facebook, Instagram, or short videos."}
               </p>
             )}
             {draft && activeTab && (
@@ -495,7 +496,7 @@ export const AiStudioView: React.FC = () => {
                 </div>
                 <textarea
                   readOnly
-                  aria-label="Generated draft"
+                  aria-label="Draft text"
                   rows={12}
                   value={activeText ?? ""}
                   className="w-full rounded-md bg-black/40 border border-emerald-500/20 p-3 text-xs text-luminex-text font-mono"
@@ -512,7 +513,7 @@ export const AiStudioView: React.FC = () => {
                     value={fileStem}
                     onChange={(e) => setFileStem(e.target.value)}
                     placeholder={`${activeTab}-${new Date().toISOString().slice(0, 10)}`}
-                    aria-label="Draft file name"
+                    aria-label="Draft name"
                     className="rounded-md bg-luminex-panelHover border border-emerald-500/20 px-2 py-1.5 text-xs text-luminex-text w-56"
                   />
                   <button
@@ -521,7 +522,7 @@ export const AiStudioView: React.FC = () => {
                     className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-cyan-400/40 bg-cyan-500/10 text-cyan-300 text-xs font-semibold hover:bg-cyan-500/20 disabled:opacity-40"
                   >
                     <Save className="w-3.5 h-3.5" aria-hidden="true" />
-                    {saving ? "Saving…" : "Save to posts/"}
+                    {saving ? "Saving…" : "Save draft"}
                   </button>
                   {lastSave && (
                     <span className="text-[11px] text-[#00ff88]">Saved {lastSave.file_name}</span>
@@ -532,7 +533,7 @@ export const AiStudioView: React.FC = () => {
 
             <div className="pt-3 border-t border-emerald-500/15 space-y-2">
               <h4 className="text-xs font-semibold text-luminex-text">History</h4>
-              {drafts.length === 0 && <p className="text-xs text-luminex-textMuted">No saved generations yet.</p>}
+              {drafts.length === 0 && <p className="text-xs text-luminex-textMuted">No saved drafts yet.</p>}
               {drafts.slice(0, 10).map((d) => (
                 <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 text-xs text-luminex-textMuted">
                   <span>

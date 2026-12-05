@@ -104,16 +104,16 @@ export const DevToolsView: React.FC = () => {
       <div className="space-y-6">
         <div className="p-8 text-center bg-gray-900/60 rounded-xl border border-gray-800">
           <Wrench className="w-12 h-12 text-gray-500 mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-gray-200 mb-2">Developer Toolkit is Disabled</h2>
+          <h2 className="text-xl font-bold text-gray-200 mb-2">Project tools are turned off</h2>
           <p className="text-gray-400 max-w-md mx-auto mb-6 text-sm">
-            The Dev Toolkit module provides high-speed node_modules sweeping, PATH pollution
-            diagnosis with rollback, atomic Hosts profile management, and build throttle detection.
+            Turn them on to remove unused project files, check app paths, manage website address
+            groups, and see whether your PC slows down while building projects.
           </p>
           <button
             onClick={() => void updateSetting("enable_dev_toolkit", "true")}
             className="px-6 py-2.5 bg-luminex-primary text-black font-semibold rounded-lg hover:bg-luminex-primary/90 transition shadow-lg shadow-luminex-primary/20 text-xs uppercase tracking-wider"
           >
-            Enable Dev Toolkit Module
+            Turn on project tools
           </button>
         </div>
       </div>
@@ -131,10 +131,10 @@ export const DevToolsView: React.FC = () => {
         <div>
           <h2 className="text-lg font-bold text-gray-100 flex items-center gap-2">
             <Wrench className="w-5 h-5 text-luminex-primary" />
-            Developer Toolkit Studio
+            Project tools
           </h2>
           <p className="text-xs text-gray-400 mt-0.5">
-            Specialized productivity utilities for professional Windows software engineers.
+            Clean up project files, check app paths, manage website address groups, and view build speed.
           </p>
         </div>
 
@@ -151,7 +151,7 @@ export const DevToolsView: React.FC = () => {
             }`}
           >
             <Trash2 className="w-3.5 h-3.5" />
-            node_modules
+            Project files
           </button>
           <button
             onClick={() => {
@@ -165,7 +165,7 @@ export const DevToolsView: React.FC = () => {
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
-            PATH Doctor
+            App paths
           </button>
           <button
             onClick={() => {
@@ -179,7 +179,7 @@ export const DevToolsView: React.FC = () => {
             }`}
           >
             <Globe className="w-3.5 h-3.5" />
-            Hosts Switcher
+            Website groups
           </button>
           <button
             onClick={() => {
@@ -193,7 +193,7 @@ export const DevToolsView: React.FC = () => {
             }`}
           >
             <Zap className="w-3.5 h-3.5" />
-            Build Throttle
+            Build speed
           </button>
         </div>
       </div>
@@ -207,7 +207,7 @@ export const DevToolsView: React.FC = () => {
           <div className="p-4 bg-gray-900/60 rounded-xl border border-gray-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-4 text-xs text-gray-300">
               <div className="flex items-center gap-2">
-                <span>Staleness Threshold:</span>
+                <span>Unused for at least:</span>
                 <input
                   type="number"
                   min="7"
@@ -216,7 +216,7 @@ export const DevToolsView: React.FC = () => {
                   onChange={(e) => setStalenessDays(Number(e.target.value))}
                   className="w-16 px-2 py-1 bg-gray-800 border border-gray-700 rounded text-center text-luminex-primary font-mono text-xs focus:ring-0"
                 />
-                <span className="text-gray-400">days untouched</span>
+                <span className="text-gray-400">days</span>
               </div>
               <span className="text-gray-600 hidden md:inline">|</span>
               <div className="text-gray-400">
@@ -231,7 +231,7 @@ export const DevToolsView: React.FC = () => {
                 className="flex items-center gap-1.5 px-4 py-2 bg-gray-800 hover:bg-gray-750 text-gray-200 text-xs rounded-lg border border-gray-700 transition"
               >
                 <RotateCcw className={`w-3.5 h-3.5 ${scanningModules ? "animate-spin" : ""}`} />
-                {scanningModules ? "Scanning..." : "Rescan Projects"}
+                {scanningModules ? "Checking…" : "Check again"}
               </button>
 
               <div className="flex items-center gap-2 bg-gray-800/80 px-3 py-1.5 rounded-lg border border-gray-700">
@@ -247,7 +247,7 @@ export const DevToolsView: React.FC = () => {
                   className="text-xs text-gray-200 cursor-pointer flex items-center gap-1"
                 >
                   <Sparkles className="w-3 h-3 text-cyan-400" />
-                  Dry Run
+                  Preview first
                 </label>
               </div>
 
@@ -262,10 +262,10 @@ export const DevToolsView: React.FC = () => {
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 {cleaningModules
-                  ? "Sweeping..."
+                  ? "Cleaning…"
                   : dryRunModules
-                  ? `Simulate Sweep (${formatBytes(totalSelectedModulesBytes)})`
-                  : `Delete node_modules (${formatBytes(totalSelectedModulesBytes)})`}
+                  ? `Preview removal (${formatBytes(totalSelectedModulesBytes)})`
+                  : `Delete project files (${formatBytes(totalSelectedModulesBytes)})`}
               </button>
             </div>
           </div>
@@ -282,13 +282,13 @@ export const DevToolsView: React.FC = () => {
               <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
               <div>
                 <h4 className="text-sm font-bold text-emerald-300">
-                  {lastSweepReport.dry_run ? "Dry-Run Sweep Complete" : "Sweep Successful"}
+                  {lastSweepReport.dry_run ? "Preview complete" : "Cleanup complete"}
                 </h4>
                 <p className="text-xs text-gray-300 mt-1">
-                  Reclaimed{" "}
+                  Saved{" "}
                   <strong className="text-white font-mono">{formatBytes(lastSweepReport.freed_bytes)}</strong>{" "}
                   across <strong className="text-white">{lastSweepReport.deleted_count}</strong> project
-                  directories.
+                  folders.
                 </p>
               </div>
             </div>
@@ -323,7 +323,7 @@ export const DevToolsView: React.FC = () => {
                 <StorageDonutChart
                   data={groupArtifactsByKind(modules)}
                   centerValue={formatBytes(modules.reduce((sum, m) => sum + m.size_bytes, 0))}
-                  centerLabel="Reclaimable"
+                  centerLabel="Space to free"
                 />
                 <ul className="text-xs text-gray-300 space-y-1 font-mono">
                   {groupArtifactsByKind(modules).map((slice) => (
@@ -341,8 +341,9 @@ export const DevToolsView: React.FC = () => {
             {modules.length === 0 ? (
               <div className="text-center py-12 text-gray-500 text-xs">
                 {scanningModules
-                  ? "Scanning workspace roots for stale build artifacts..."
-                  : "No stale projects found matching threshold. Great job keeping your workspace clean!"}
+                  ? "Looking for unused project files…"
+                  : "No unused project files found. Your folders are up to date!"
+                }
               </div>
             ) : (
               <div className="overflow-x-auto max-h-[450px] border border-gray-800 rounded-lg">
@@ -357,11 +358,11 @@ export const DevToolsView: React.FC = () => {
                           className="rounded bg-gray-800 border-gray-700 text-luminex-primary focus:ring-0"
                         />
                       </th>
-                      <th className="py-2.5 px-3">Project Directory</th>
-                      <th className="py-2.5 px-3">Kind</th>
-                      <th className="py-2.5 px-3">Untouched</th>
-                      <th className="py-2.5 px-3 text-right">Disk Size</th>
-                      <th className="py-2.5 px-3">Artifact Path</th>
+                      <th className="py-2.5 px-3">Project folder</th>
+                      <th className="py-2.5 px-3">File type</th>
+                      <th className="py-2.5 px-3">Last used</th>
+                      <th className="py-2.5 px-3 text-right">Size</th>
+                      <th className="py-2.5 px-3">File location</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-800 font-mono">
@@ -422,12 +423,12 @@ export const DevToolsView: React.FC = () => {
               <div>
                 <h3 className="text-sm font-bold text-gray-100 flex items-center gap-2">
                   <FileText className="w-4 h-4 text-luminex-primary" />
-                  User Environment PATH Diagnosis
+                  App path check
                 </h3>
                 <p className="text-xs text-gray-400 mt-1">
-                  Guaranteed safety: Preserves unexpanded tokens (like{" "}
-                  <code className="text-gray-300 font-mono">%USERPROFILE%</code>) and takes a
-                  timestamped snapshot before every repair for instant 1-click rollback.
+                  Your current settings are saved before changes, so you can undo them. Shortcuts
+                  such as <code className="text-gray-300 font-mono">%USERPROFILE%</code> are kept
+                  intact.
                 </p>
               </div>
 
@@ -438,7 +439,7 @@ export const DevToolsView: React.FC = () => {
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-800 hover:bg-gray-750 text-gray-200 text-xs rounded-lg border border-gray-700 transition"
                 >
                   <RotateCcw className={`w-3.5 h-3.5 ${loadingPath ? "animate-spin" : ""}`} />
-                  Diagnose
+                  Check paths
                 </button>
                 <button
                   onClick={() => void rollbackPath()}
@@ -446,7 +447,7 @@ export const DevToolsView: React.FC = () => {
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-800 hover:bg-gray-750 text-amber-300 text-xs rounded-lg border border-amber-500/30 transition disabled:opacity-40"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  1-Click Undo
+                  Undo changes
                 </button>
                 <button
                   onClick={() => void applyPathClean()}
@@ -454,7 +455,7 @@ export const DevToolsView: React.FC = () => {
                   className="flex items-center gap-1.5 px-4 py-1.5 bg-luminex-primary hover:bg-luminex-primary/90 text-black font-semibold text-xs rounded-lg transition disabled:opacity-40 shadow-lg shadow-luminex-primary/20"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  Clean PATH Now
+                  Fix paths
                 </button>
               </div>
             </div>
@@ -477,11 +478,11 @@ export const DevToolsView: React.FC = () => {
             {pathReport && (
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2">
                 <div className="p-3 rounded-lg bg-gray-950 border border-gray-800">
-                  <span className="text-[10px] text-gray-500 uppercase font-mono">Total Entries</span>
+                  <span className="text-[10px] text-gray-500 uppercase font-mono">Paths checked</span>
                   <p className="text-lg font-bold text-gray-200 mt-0.5">{pathReport.total_count}</p>
                 </div>
                 <div className="p-3 rounded-lg bg-gray-950 border border-gray-800">
-                  <span className="text-[10px] text-gray-500 uppercase font-mono">Missing / Dead</span>
+                  <span className="text-[10px] text-gray-500 uppercase font-mono">Missing paths</span>
                   <p className={`text-lg font-bold mt-0.5 ${pathReport.missing_count > 0 ? "text-red-400" : "text-emerald-400"}`}>
                     {pathReport.missing_count}
                   </p>
@@ -493,7 +494,7 @@ export const DevToolsView: React.FC = () => {
                   </p>
                 </div>
                 <div className="p-3 rounded-lg bg-gray-950 border border-gray-800">
-                  <span className="text-[10px] text-gray-500 uppercase font-mono">Shadowed Binaries</span>
+                  <span className="text-[10px] text-gray-500 uppercase font-mono">Program conflicts</span>
                   <p className="text-lg font-bold text-cyan-400 mt-0.5">
                     {pathReport.shadowed.length}
                   </p>
@@ -507,23 +508,23 @@ export const DevToolsView: React.FC = () => {
             <div className="p-4 bg-gray-900/80 rounded-xl border border-cyan-500/30 space-y-3">
               <h4 className="text-xs font-bold text-cyan-300 uppercase tracking-wider flex items-center gap-2">
                 <Layers className="w-4 h-4 text-cyan-400" />
-                Detected Binary Shadowing (Precedence Conflict)
+                Program name conflicts
               </h4>
               <p className="text-xs text-gray-400">
-                Multiple versions of the same CLI tool exist across your PATH. The primary entry
-                will always win execution in terminals.
+                More than one version of a program was found. The first location listed is the one
+                your computer uses.
               </p>
               <div className="space-y-2">
                 {pathReport.shadowed.map((s) => (
                   <div key={s.binary_name} className="p-2.5 rounded bg-gray-950 border border-gray-800 text-xs font-mono">
                     <span className="text-luminex-primary font-bold">{s.binary_name}</span>:
                     <div className="mt-1 text-gray-300 flex items-center gap-1.5">
-                      <span className="text-emerald-400 font-bold">[PRIMARY]</span> {s.primary_path}
+                      <span className="text-emerald-400 font-bold">[USED]</span> {s.primary_path}
                     </div>
                     {s.shadowed_paths.map((p) => (
                       <div key={p} className="mt-0.5 text-gray-500 flex items-center gap-1.5 pl-4">
                         <ArrowRight className="w-3 h-3" />
-                        <span>[SHADOWED]</span> {p}
+                        <span>[ALSO FOUND]</span> {p}
                       </div>
                     ))}
                   </div>
@@ -539,10 +540,10 @@ export const DevToolsView: React.FC = () => {
                 <thead className="bg-gray-950 text-gray-400 uppercase tracking-wider font-mono text-[10px] sticky top-0">
                   <tr>
                     <th className="py-2.5 px-3">#</th>
-                    <th className="py-2.5 px-3">Raw Path Token</th>
-                    <th className="py-2.5 px-3">Expanded Path</th>
+                    <th className="py-2.5 px-3">Saved path</th>
+                    <th className="py-2.5 px-3">Full path</th>
                     <th className="py-2.5 px-3 text-center">Status</th>
-                    <th className="py-2.5 px-3 text-center">Variables</th>
+                    <th className="py-2.5 px-3 text-center">Shortcut</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-800 font-mono">
@@ -556,21 +557,21 @@ export const DevToolsView: React.FC = () => {
                       <td className="py-2 px-3 text-center">
                         {!entry.exists ? (
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-sans font-bold bg-red-500/10 text-red-400 border border-red-500/20">
-                            DEAD PATH
+                            Missing
                           </span>
                         ) : entry.is_duplicate ? (
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-sans font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                            DUPLICATE
+                            Repeated
                           </span>
                         ) : (
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-sans font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                            VALID
+                            Found
                           </span>
                         )}
                       </td>
                       <td className="py-2 px-3 text-center">
                         {entry.contains_vars ? (
-                          <span className="text-cyan-400 font-bold">REG_EXPAND_SZ</span>
+                          <span className="text-cyan-400 font-bold">Uses a shortcut</span>
                         ) : (
                           <span className="text-gray-600">—</span>
                         )}
@@ -595,13 +596,11 @@ export const DevToolsView: React.FC = () => {
               <Shield className="w-5 h-5 text-luminex-primary shrink-0 mt-0.5" />
               <div>
                 <h4 className="text-sm font-bold text-gray-200">
-                  Atomic Managed Hosts Profiles
+                  Website address groups
                 </h4>
                 <p className="text-xs text-gray-400 mt-1">
-                  Only blocks bounded by{" "}
-                  <code className="text-gray-300 font-mono"># &gt;&gt;&gt; luminex:&lt;profile&gt;</code> are
-                  edited. All other custom domains, VPN entries, and system localhost comments are 100%
-                  preserved.
+                  Only the addresses in this group are changed. Your other website entries and VPN
+                  settings stay as they are.
                 </p>
               </div>
             </div>
@@ -609,7 +608,7 @@ export const DevToolsView: React.FC = () => {
             <div className="flex items-center gap-2">
               <input
                 type="text"
-                placeholder="New profile name..."
+                placeholder="New group name..."
                 value={newProfileName}
                 onChange={(e) => setNewProfileName(e.target.value)}
                 className="px-3 py-1.5 bg-gray-800 border border-gray-700 rounded-lg text-xs text-gray-200 placeholder-gray-500 focus:ring-0"
@@ -625,7 +624,7 @@ export const DevToolsView: React.FC = () => {
                 className="flex items-center gap-1 px-3 py-1.5 bg-luminex-primary text-black font-semibold text-xs rounded-lg transition disabled:opacity-50"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Add Profile
+                Add group
               </button>
             </div>
           </div>
@@ -658,7 +657,7 @@ export const DevToolsView: React.FC = () => {
                           : "bg-gray-800 text-gray-400 border border-gray-700 hover:text-gray-200"
                       }`}
                     >
-                      {prof.enabled ? "ACTIVE" : "INACTIVE"}
+                      {prof.enabled ? "ON" : "OFF"}
                     </button>
                   </div>
 
@@ -666,7 +665,7 @@ export const DevToolsView: React.FC = () => {
                   <div className="space-y-1.5 pt-2 max-h-40 overflow-y-auto">
                     {prof.rules.length === 0 ? (
                       <div className="text-xs text-gray-500 py-4 text-center">
-                        No rules added to this profile yet.
+                        No website addresses in this group yet.
                       </div>
                     ) : (
                       prof.rules.map((rule) => (
@@ -694,7 +693,7 @@ export const DevToolsView: React.FC = () => {
                 <div className="pt-2 border-t border-gray-800 flex items-center gap-2 text-xs">
                   <input
                     type="text"
-                    placeholder="127.0.0.1"
+                    placeholder="IP address"
                     value={selectedProfileForNewRule === prof.name ? newIp : "127.0.0.1"}
                     onChange={(e) => {
                       setSelectedProfileForNewRule(prof.name);
@@ -704,7 +703,7 @@ export const DevToolsView: React.FC = () => {
                   />
                   <input
                     type="text"
-                    placeholder="api.local"
+                    placeholder="Website name"
                     value={selectedProfileForNewRule === prof.name ? newHostname : ""}
                     onChange={(e) => {
                       setSelectedProfileForNewRule(prof.name);
@@ -740,11 +739,10 @@ export const DevToolsView: React.FC = () => {
               <div>
                 <h3 className="text-base font-bold text-gray-100 flex items-center gap-2">
                   <Zap className="w-5 h-5 text-luminex-primary" />
-                  Compiler & Build Throttle Monitor
+                  Build speed
                 </h3>
                 <p className="text-xs text-gray-400 mt-1">
-                  Detects active developer toolchains (Cargo, Rustc, MSBuild, javac, Vite) and checks
-                  for CPU thermal performance degradation.
+                  Checks which project is being built and whether your PC has slowed down to stay cool.
                 </p>
               </div>
               <button
@@ -759,27 +757,27 @@ export const DevToolsView: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="p-4 rounded-xl bg-gray-950 border border-gray-800">
-                <span className="text-[10px] text-gray-500 uppercase font-mono">Active Toolchain</span>
+                <span className="text-[10px] text-gray-500 uppercase font-mono">Project being built</span>
                 <p className="text-base font-bold text-luminex-primary mt-1 font-mono">
-                  {throttleStatus?.active_build_tool ?? "Idle (No Build Running)"}
+                  {throttleStatus?.active_build_tool ?? "Nothing is being built"}
                 </p>
               </div>
 
               <div className="p-4 rounded-xl bg-gray-950 border border-gray-800">
-                <span className="text-[10px] text-gray-500 uppercase font-mono">CPU Frequency Scaling</span>
+                <span className="text-[10px] text-gray-500 uppercase font-mono">Processor speed</span>
                 <p className="text-base font-bold text-gray-200 mt-1 font-mono">
                   {throttleStatus?.cpu_frequency_percent.toFixed(1)}% of Max
                 </p>
               </div>
 
               <div className="p-4 rounded-xl bg-gray-950 border border-gray-800">
-                <span className="text-[10px] text-gray-500 uppercase font-mono">Throttling Status</span>
+                <span className="text-[10px] text-gray-500 uppercase font-mono">PC speed</span>
                 <p
                   className={`text-base font-bold mt-1 ${
                     throttleStatus?.is_throttled ? "text-amber-400" : "text-emerald-400"
                   }`}
                 >
-                  {throttleStatus?.is_throttled ? "THROTTLED" : "OPTIMAL PERFORMANCE"}
+                  {throttleStatus?.is_throttled ? "Slowed to stay cool" : "Normal"}
                 </p>
               </div>
             </div>

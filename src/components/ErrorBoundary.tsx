@@ -36,18 +36,18 @@ export class ErrorBoundary extends Component<Props, State> {
           <div className="flex items-center space-x-3 mb-3">
             <AlertTriangle className="w-5 h-5 text-red-400" />
             <h3 className="font-mono text-sm font-bold tracking-wide">
-              {this.props.fallbackTitle || "MODULE EXECUTION FAULT"}
+              {this.props.fallbackTitle || "This page could not be shown"}
             </h3>
           </div>
           <p className="font-mono text-xs text-red-300 mb-4">
-            {this.state.error?.message || "An unexpected interface error occurred."}
+            Something went wrong while opening this page. Try again.
           </p>
           <button
             onClick={this.handleReset}
             className="flex items-center space-x-2 px-3 py-1.5 rounded border border-red-500/40 bg-red-900/30 hover:bg-red-900/50 text-xs font-mono"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>RETRY COMPONENT</span>
+            <span>Try again</span>
           </button>
         </div>
       );

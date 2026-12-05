@@ -26,8 +26,8 @@ describe("AiHubView (S12)", () => {
       settings: { ...s.settings, enable_ai_hub: false },
     }));
     render(<AiHubView />);
-    expect(screen.getByText(/Claude Code API Key Hub is disabled/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Enable AI Hub/i })).toBeInTheDocument();
+    expect(screen.getByText(/Claude account keys are turned off/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Turn on AI keys/i })).toBeInTheDocument();
   });
 
   it("renders masked key cards, active badge, and quota metrics", () => {
@@ -55,7 +55,7 @@ describe("AiHubView (S12)", () => {
     expect(screen.getAllByText("KodeKloud #1").length).toBeGreaterThan(0);
     expect(screen.getByText("dev1@gmail.com")).toBeInTheDocument();
     expect(screen.getByText("sk-kk...9999")).toBeInTheDocument();
-    expect(screen.getByText("ACTIVE")).toBeInTheDocument();
+    expect(screen.getByText("IN USE")).toBeInTheDocument();
     expect(screen.getByText("80%")).toBeInTheDocument();
   });
 

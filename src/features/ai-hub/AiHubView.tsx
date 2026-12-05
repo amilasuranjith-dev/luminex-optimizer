@@ -40,11 +40,28 @@ const statusBadgeVariant = (
   }
 };
 
+const statusLabel = (status: ClaudeKeyStatus): string => {
+  switch (status) {
+    case "Healthy":
+      return "Good";
+    case "Warning":
+      return "Running low";
+    case "Exhausted":
+      return "Used up";
+    case "Invalid":
+      return "Needs attention";
+    case "Error":
+      return "Check failed";
+    default:
+      return "Not checked";
+  }
+};
+
 const formatTokens = (tokens: number | null): string => {
-  if (tokens === null) return "Unprobed";
-  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(2)}M tokens`;
-  if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K tokens`;
-  return `${tokens} tokens`;
+  if (tokens === null) return "Not checked";
+  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(2)}M text units`;
+  if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K text units`;
+  return `${tokens} text units`;
 };
 
 const emptyForm: ClaudeKeyInput = {
@@ -145,13 +162,11 @@ export const AiHubView: React.FC = () => {
           </div>
           <div>
             <h2 className="text-base font-bold text-luminex-text tracking-tight">
-              Claude Code 5x API Key Switcher &amp; Token Meter
+              Claude account keys and usage
             </h2>
             <p className="text-xs text-luminex-textMuted">
-              Live <span className="numeric text-luminex-text">x-litellm-key-spend</span> quota
-              probing via Rust IPC · Atomic{" "}
-              <span className="numeric text-luminex-text">~/.claude/settings.json</span> switch with{" "}
-              <span className="numeric">.bak</span> rollback
+              Check how much use is left, choose which saved key to use, and keep a backup when
+              switching.
             </p>
           </div>
         </div>
@@ -165,7 +180,7 @@ export const AiHubView: React.FC = () => {
               className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-cyan-400/40 bg-cyan-500/10 text-cyan-300 text-xs font-semibold hover:bg-cyan-500/20 disabled:opacity-40"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Auto-Switch Healthiest</span>
+              <span>Choose key with most use left</span>
             </button>
             <button
               type="button"
@@ -174,7 +189,7 @@ export const AiHubView: React.FC = () => {
               className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-500/30 bg-luminex-panelHover text-luminex-text text-xs font-semibold hover:border-[#00ff88] disabled:opacity-40"
             >
               <RefreshCw className={`w-3.5 h-3.5 text-[#00ff88] ${probingAll ? "animate-spin" : ""}`} />
-              <span>Probe All</span>
+              <span>Check all keys</span>
             </button>
             <button
               type="button"
@@ -182,7 +197,7 @@ export const AiHubView: React.FC = () => {
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#00ff88] text-[#04110b] text-xs font-bold hover:opacity-90 shadow-glow"
             >
               <Plus className="w-4 h-4" />
-              <span>Add API Key</span>
+              <span>Add access key</span>
             </button>
           </div>
         )}
@@ -194,11 +209,11 @@ export const AiHubView: React.FC = () => {
           <PowerOff className="w-10 h-10 text-luminex-textMuted" />
           <div>
             <h3 className="text-sm font-bold text-luminex-text">
-              Claude Code API Key Hub is disabled
+              Claude account keys are turned off
             </h3>
             <p className="text-xs text-luminex-textMuted mt-1 max-w-md">
-              Enable the AI Hub module to manage KodeKloud / Anthropic API key profiles, probe live
-              spend quotas, and switch Claude CLI settings atomically.
+              Turn this on to save Claude account keys, check their remaining usage, and choose
+              which key to use.
             </p>
           </div>
           <button
@@ -206,7 +221,7 @@ export const AiHubView: React.FC = () => {
             onClick={() => void updateSetting("enable_ai_hub", "true")}
             className="px-4 py-2 rounded-lg bg-[#00ff88] text-[#04110b] font-semibold text-xs hover:opacity-90 shadow-glow"
           >
-            Enable AI Hub
+            Turn on AI keys
           </button>
         </div>
       ) : (
@@ -235,13 +250,12 @@ export const AiHubView: React.FC = () => {
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
-                  Activated <strong>{lastSwitch.label}</strong> →{" "}
-                  <span className="numeric">{lastSwitch.settings_path}</span>
+                  Now using <strong>{lastSwitch.label}</strong>
                 </span>
               </div>
               {lastSwitch.backup_path && (
                 <Badge variant="success" className="numeric">
-                  Backup saved (.bak)
+                  Backup saved
                 </Badge>
               )}
             </div>
@@ -250,9 +264,9 @@ export const AiHubView: React.FC = () => {
           {lastProbe && (
             <div className="p-3 rounded-xl border border-cyan-500/25 bg-cyan-950/20 text-cyan-200 text-xs flex items-center justify-between gap-2">
               <span>
-                Last probe ({lastProbe.key_id}): <strong className="numeric">{lastProbe.message}</strong>
+                Last check: <strong className="numeric">{lastProbe.message}</strong>
               </span>
-              <Badge variant={statusBadgeVariant(lastProbe.status)}>{lastProbe.status}</Badge>
+              <Badge variant={statusBadgeVariant(lastProbe.status)}>{statusLabel(lastProbe.status)}</Badge>
             </div>
           )}
 
@@ -261,20 +275,20 @@ export const AiHubView: React.FC = () => {
             <div className="hud-card p-5 flex flex-col items-center justify-between">
               <div className="w-full flex items-center justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-luminex-textMuted">
-                  Active Key Quota
+                  Selected key use
                 </span>
                 <Badge variant={activeProfile ? statusBadgeVariant(activeProfile.last_status) : "secondary"}>
-                  {activeProfile ? activeProfile.last_status : "No Active Key"}
+                  {activeProfile ? statusLabel(activeProfile.last_status) : "No key chosen"}
                 </Badge>
               </div>
 
               <RadialGaugeMeter
                 value={activeProfile?.last_remaining_pct ?? null}
-                label={activeProfile ? activeProfile.label : "No Key"}
+                label={activeProfile ? activeProfile.label : "No key chosen"}
                 sublabel={
                   activeProfile
                     ? formatTokens(activeProfile.est_tokens_left)
-                    : "Add a profile"
+                    : "Add a key"
                 }
                 accentColor="#00ff88"
                 invertThresholds={true}
@@ -283,13 +297,13 @@ export const AiHubView: React.FC = () => {
 
               <div className="w-full mt-3 pt-3 border-t border-emerald-500/15 flex items-center justify-between text-[11px] text-luminex-textMuted numeric">
                 <span>
-                  Spend:{" "}
+                  Used:{" "}
                   {activeProfile?.last_spend_usd != null
                     ? `$${activeProfile.last_spend_usd.toFixed(4)}`
                     : "—"}
                 </span>
                 <span>
-                  Cap: ${activeProfile ? activeProfile.budget_usd.toFixed(2) : "0.50"}
+                  Limit: ${activeProfile ? activeProfile.budget_usd.toFixed(2) : "0.50"}
                 </span>
               </div>
             </div>
@@ -298,20 +312,20 @@ export const AiHubView: React.FC = () => {
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <h3 className="text-sm font-semibold text-luminex-text">
-                    Multi-Key Remaining Budget Comparison
+                    Use left for each key
                   </h3>
                   <p className="text-[11px] text-luminex-textMuted">
-                    Side-by-side remaining quota % across your configured KodeKloud / Anthropic keys
+                    Compare how much use remains on each saved key.
                   </p>
                 </div>
                 <Badge variant="outline" className="numeric">
-                  {keys.length} Profile{keys.length === 1 ? "" : "s"}
+                  {keys.length} key{keys.length === 1 ? "" : "s"}
                 </Badge>
               </div>
               <QuotaBarChart
                 data={quotaChartData}
                 height={195}
-                emptyMessage="Add your KodeKloud API keys to compare live remaining token budgets."
+                emptyMessage="Add your account keys to compare how much use is left."
               />
             </div>
           </div>
@@ -331,18 +345,18 @@ export const AiHubView: React.FC = () => {
             <div className="hud-card p-10 flex flex-col items-center justify-center text-center space-y-3">
               <ShieldCheck className="w-10 h-10 text-[#00ff88]/70" />
               <h3 className="text-sm font-bold text-luminex-text">
-                No Claude Code API key profiles yet
+                No Claude account keys yet
               </h3>
               <p className="text-xs text-luminex-textMuted max-w-md">
-                Store your 5x KodeKloud Haiku 5.5 keys locally in SQLite (never in Git). Keys are
-                always masked in the UI and switched atomically with a <span className="numeric">.bak</span> backup.
+                Add your keys here. They are saved on this PC and hidden on screen. A backup is
+                kept when you switch keys.
               </p>
               <button
                 type="button"
                 onClick={openCreateModal}
                 className="mt-1 px-4 py-2 rounded-lg bg-[#00ff88] text-[#04110b] font-bold text-xs hover:opacity-90 shadow-glow"
               >
-                Add First API Key
+                Add your first key
               </button>
             </div>
           ) : (
@@ -367,7 +381,7 @@ export const AiHubView: React.FC = () => {
                               {profile.label}
                             </h3>
                             {profile.is_active && (
-                              <Badge variant="success">ACTIVE</Badge>
+                              <Badge variant="success">IN USE</Badge>
                             )}
                           </div>
                           {profile.account_email && (
@@ -378,25 +392,25 @@ export const AiHubView: React.FC = () => {
                           )}
                         </div>
                         <Badge variant={statusBadgeVariant(profile.last_status)}>
-                          {profile.last_status}
+                          {statusLabel(profile.last_status)}
                         </Badge>
                       </div>
 
                       <div className="rounded-lg border border-emerald-500/15 bg-[#05080d]/70 p-3 space-y-1.5 text-[11px] numeric">
                         <div className="flex items-center justify-between">
-                          <span className="text-luminex-textMuted">Key (masked)</span>
+                          <span className="text-luminex-textMuted">Access key</span>
                           <span className="text-luminex-text font-semibold">
                             {profile.api_key_masked}
                           </span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="text-luminex-textMuted">Model</span>
+                          <span className="text-luminex-textMuted">AI model</span>
                           <span className="text-cyan-300">{profile.default_model}</span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="text-luminex-textMuted">Remaining</span>
+                          <span className="text-luminex-textMuted">Use left</span>
                           <span className="text-[#00ff88] font-bold">
-                            {pct != null ? `${pct.toFixed(1)}%` : "Unprobed"} ·{" "}
+                            {pct != null ? `${pct.toFixed(1)}%` : "Not checked"} ·{" "}
                             {formatTokens(profile.est_tokens_left)}
                           </span>
                         </div>
@@ -412,7 +426,7 @@ export const AiHubView: React.FC = () => {
                           className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-500/25 bg-luminex-panelHover text-xs text-luminex-text hover:border-[#00ff88] disabled:opacity-50"
                         >
                           <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isProbing ? "animate-spin" : ""}`} />
-                          <span>Probe</span>
+                          <span>Check use</span>
                         </button>
                         <button
                           type="button"
@@ -425,7 +439,7 @@ export const AiHubView: React.FC = () => {
                           }`}
                         >
                           <Zap className="w-3.5 h-3.5" />
-                          <span>{profile.is_active ? "Re-Apply" : "Activate"}</span>
+                          <span>{profile.is_active ? "Use this key again" : "Use this key"}</span>
                         </button>
                       </div>
 
@@ -456,18 +470,18 @@ export const AiHubView: React.FC = () => {
         </div>
       )}
 
-      {/* Add / Edit API Key Modal */}
+      {/* Add or edit an account key */}
       {modalOpen && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={form.id ? "Edit Claude API Key" : "Add Claude API Key"}
+          aria-label={form.id ? "Edit Claude account key" : "Add Claude account key"}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
         >
           <div className="hud-card w-full max-w-md p-6 space-y-4 border-emerald-400/40 shadow-glow">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-luminex-text">
-                {form.id ? "Edit API Key Profile" : "Add Claude Code API Key"}
+                {form.id ? "Edit account key" : "Add Claude account key"}
               </h3>
               <button
                 type="button"
@@ -481,7 +495,7 @@ export const AiHubView: React.FC = () => {
 
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 text-xs">
               <div>
-                <label className="block text-luminex-textMuted mb-1">Profile Label</label>
+                <label className="block text-luminex-textMuted mb-1">Name</label>
                 <input
                   type="text"
                   required
@@ -493,7 +507,7 @@ export const AiHubView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-luminex-textMuted mb-1">Google Account Email</label>
+                <label className="block text-luminex-textMuted mb-1">Account email</label>
                 <input
                   type="email"
                   value={form.account_email}
@@ -505,7 +519,7 @@ export const AiHubView: React.FC = () => {
 
               <div>
                 <label className="block text-luminex-textMuted mb-1">
-                  API Key {form.id ? "(leave blank to keep existing)" : "(stored locally in SQLite)"}
+                  Access key {form.id ? "(leave blank to keep the current key)" : "(saved on this PC)"}
                 </label>
                 <input
                   type="password"
@@ -519,7 +533,7 @@ export const AiHubView: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-luminex-textMuted mb-1">Default Model</label>
+                  <label className="block text-luminex-textMuted mb-1">AI model</label>
                   <input
                     type="text"
                     value={form.default_model}
@@ -528,7 +542,7 @@ export const AiHubView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-luminex-textMuted mb-1">Budget Cap (USD)</label>
+                  <label className="block text-luminex-textMuted mb-1">Spending limit (USD)</label>
                   <input
                     type="number"
                     step="0.05"
@@ -543,7 +557,7 @@ export const AiHubView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-luminex-textMuted mb-1">Base URL</label>
+                <label className="block text-luminex-textMuted mb-1">Service website address</label>
                 <input
                   type="url"
                   required
@@ -566,7 +580,7 @@ export const AiHubView: React.FC = () => {
                   disabled={saving}
                   className="px-4 py-2 rounded-lg bg-[#00ff88] text-[#04110b] font-bold hover:opacity-90 disabled:opacity-50"
                 >
-                  {saving ? "Saving..." : "Save Profile"}
+                  {saving ? "Saving…" : "Save key"}
                 </button>
               </div>
             </form>

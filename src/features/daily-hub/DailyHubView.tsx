@@ -20,16 +20,16 @@ import { useSettingsStore } from "../../store/settingsStore";
 const DisabledCard: React.FC<{ onEnable: () => void }> = ({ onEnable }) => (
   <div className="hud-card p-10 flex flex-col items-center justify-center text-center space-y-4">
     <Power className="w-10 h-10 text-luminex-textMuted" aria-hidden="true" />
-    <h3 className="text-sm font-bold text-luminex-text">Daily Hub is disabled</h3>
+    <h3 className="text-sm font-bold text-luminex-text">Daily planning is turned off</h3>
     <p className="text-xs text-luminex-textMuted max-w-md">
-      The focus board and VPN quota probe are stopped while this module is disabled.
+      Turn it on to edit today's plan and check your saved VPN data use.
     </p>
     <button
       type="button"
       onClick={onEnable}
       className="px-4 py-2 rounded-lg bg-[#00ff88] text-[#04110b] font-bold text-xs hover:opacity-90"
     >
-      Enable Daily Hub
+      Turn on daily planning
     </button>
   </div>
 );
@@ -119,12 +119,12 @@ export const DailyHubView: React.FC = () => {
         <div className="flex items-center gap-3">
           <Target className="w-5 h-5 text-[#00ff88]" aria-hidden="true" />
           <div>
-            <h2 className="text-base font-bold text-luminex-text tracking-tight">Daily Command Hub</h2>
-            <p className="text-xs text-luminex-textMuted">Focus board, goals, and read-only cloud VPN usage.</p>
+            <h2 className="text-base font-bold text-luminex-text tracking-tight">Your day</h2>
+            <p className="text-xs text-luminex-textMuted">Today's plan, goals, and VPN data use.</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {status && <Badge variant={status.enabled ? "success" : "secondary"}>{status.enabled ? "MODULE ONLINE" : "MODULE OFF"}</Badge>}
+          {status && <Badge variant={status.enabled ? "success" : "secondary"}>{status.enabled ? "READY" : "OFF"}</Badge>}
           <button
             type="button"
             onClick={() => void load()}
@@ -139,9 +139,9 @@ export const DailyHubView: React.FC = () => {
 
       <div className="hud-card px-4 py-3 flex flex-wrap items-center gap-2 text-[11px] text-luminex-textMuted">
         <FileText className="w-4 h-4 text-cyan-300" aria-hidden="true" />
-        <span>CAREER-HUB root</span>
+        <span>Daily notes folder</span>
         <code className="font-mono text-luminex-text">{status?.career_hub_root ?? "Resolving configured root…"}</code>
-        <span className="ml-auto">Configure the shared root in AI Studio settings.</span>
+        <span className="ml-auto">Choose this folder in Writing Studio settings.</span>
       </div>
 
       {error && (
@@ -157,12 +157,12 @@ export const DailyHubView: React.FC = () => {
       )}
 
       {loading && !focus && (
-        <div className="hud-card p-10 text-center text-sm text-luminex-textMuted">Loading Daily Hub…</div>
+        <div className="hud-card p-10 text-center text-sm text-luminex-textMuted">Loading your day…</div>
       )}
 
       {!loading && error && !focus && (
         <div className="hud-card p-8 text-center text-sm text-luminex-textMuted">
-          Daily Hub could not load its configured files. Correct the path or retry.
+          Could not open your daily notes. Check the folder above or try again.
         </div>
       )}
 
@@ -171,32 +171,32 @@ export const DailyHubView: React.FC = () => {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-luminex-text">
               <FileText className="w-4 h-4 text-[#00ff88]" aria-hidden="true" />
-              <h3 id="today-title">Today.md · Rule of 2</h3>
+              <h3 id="today-title">Today's two priorities</h3>
             </div>
-            {focus?.missing && <Badge variant="warning">FILE MISSING</Badge>}
+            {focus?.missing && <Badge variant="warning">NOT CREATED YET</Badge>}
           </div>
           {focus?.rule_of_two_warning && (
             <p className="text-[11px] text-amber-300">{focus.rule_of_two_warning}</p>
           )}
           {focus?.truncated && (
             <p role="status" className="text-[11px] text-amber-300">
-              TODAY.md exceeds the 64 KB read limit. Saving is disabled to prevent truncating the file.
+              This file is too large to safely edit. Saving is turned off so no text is lost.
             </p>
           )}
           <textarea
-            aria-label="TODAY.md editor"
+            aria-label="Today's plan"
             rows={14}
             maxLength={65536}
             value={todayDraft}
             onChange={(event) => setTodayDraft(event.currentTarget.value)}
             className="w-full rounded-md bg-black/35 border border-emerald-500/20 p-3 text-xs leading-relaxed text-luminex-text font-mono focus:border-emerald-400/60 focus:outline-none"
-            placeholder={"# Today\n- [ ] Coding Focus: ...\n- [ ] Freelance/Branding Action: ..."}
+            placeholder={"# Today\n- [ ] Main work task: ...\n- [ ] Freelance or creative task: ..."}
           />
           {focus?.missing && (
-            <p className="text-[11px] text-luminex-textMuted">TODAY.md does not exist yet. Saving will create it.</p>
+            <p className="text-[11px] text-luminex-textMuted">Your daily plan has not been created yet. Saving will create it.</p>
           )}
           {!focus?.missing && !focus?.text && (
-            <p className="text-[11px] text-luminex-textMuted">TODAY.md is empty. Add your two focus items above.</p>
+            <p className="text-[11px] text-luminex-textMuted">Your plan is empty. Add your two priorities above.</p>
           )}
           <button
             type="button"
@@ -205,7 +205,7 @@ export const DailyHubView: React.FC = () => {
             className="flex items-center gap-2 px-3 py-2 rounded-lg border border-emerald-400/35 bg-emerald-500/10 text-[#00ff88] text-xs font-semibold hover:bg-emerald-500/20 disabled:opacity-40"
           >
             <Save className="w-3.5 h-3.5" aria-hidden="true" />
-            {saving ? "Saving…" : "Save TODAY.md"}
+            {saving ? "Saving…" : "Save today's plan"}
           </button>
         </section>
 
@@ -213,18 +213,18 @@ export const DailyHubView: React.FC = () => {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-luminex-text">
               <CheckCircle2 className="w-4 h-4 text-[#00ff88]" aria-hidden="true" />
-              <h3 id="goals-title">Goals checklist</h3>
+              <h3 id="goals-title">Your goals</h3>
             </div>
-            {goals?.missing && <Badge variant="warning">FILE MISSING</Badge>}
+            {goals?.missing && <Badge variant="warning">NOT CREATED YET</Badge>}
           </div>
           {goals?.truncated && (
             <p role="status" className="text-[11px] text-amber-300">
-              GOALS.md exceeds the 64 KB edit limit. Goal toggles are disabled to protect the full file.
+              This file is too large to safely edit. Goal checkboxes are turned off so no text is lost.
             </p>
           )}
           {!goals?.goals.length && (
             <p className="text-xs text-luminex-textMuted">
-              {goals?.missing ? "GOALS.md does not exist yet." : "No checkbox goals found in GOALS.md."}
+              {goals?.missing ? "Your goals list has not been created yet." : "No goals found in your list."}
             </p>
           )}
           <div className="max-h-[390px] overflow-y-auto divide-y divide-emerald-500/10">
@@ -247,11 +247,14 @@ export const DailyHubView: React.FC = () => {
       <section className="space-y-4" aria-labelledby="vpn-title">
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-luminex-text">
           <Cloud className="w-4 h-4 text-cyan-300" aria-hidden="true" />
-          <h3 id="vpn-title">Cloud VPN quota · read-only SSH</h3>
-          <span className="ml-auto text-[10px] font-normal text-luminex-textMuted">95.00 GB monthly cap</span>
+          <h3 id="vpn-title">VPN data use</h3>
+          <span className="ml-auto text-[10px] font-normal text-luminex-textMuted">Monthly limit: 95 GB</span>
         </div>
+        <p className="text-[11px] text-luminex-textMuted">
+          Check how much data your secure VPN connection has used. This does not change server settings.
+        </p>
         {!servers.length && !loading && (
-          <div className="hud-card p-6 text-center text-xs text-luminex-textMuted">No VPN server profiles are configured.</div>
+          <div className="hud-card p-6 text-center text-xs text-luminex-textMuted">No VPN servers have been saved yet.</div>
         )}
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {servers.map((server) => {
@@ -268,12 +271,12 @@ export const DailyHubView: React.FC = () => {
                   <div className="flex items-center justify-between gap-2">
                     <h4 className="text-sm font-semibold text-luminex-text">{server.label}</h4>
                     <Badge variant={server.last_error ? "danger" : "cyan"}>
-                      {server.last_error ? "PROBE ERROR" : server.last_checked_ms ? "LAST PROBED" : "NOT PROBED"}
+                      {server.last_error ? "CHECK FAILED" : server.last_checked_ms ? "LAST CHECKED" : "NOT CHECKED"}
                     </Badge>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <label className="space-y-1">
-                      <span className="block text-[10px] text-luminex-textMuted">Profile label</span>
+                      <span className="block text-[10px] text-luminex-textMuted">Server name</span>
                       <input
                         aria-label={`${server.label} label`}
                         value={editor.label}
@@ -282,30 +285,30 @@ export const DailyHubView: React.FC = () => {
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="block text-[10px] text-luminex-textMuted">SSH host</span>
+                      <span className="block text-[10px] text-luminex-textMuted">Server address</span>
                       <input
-                        aria-label={`${server.label} host`}
+                        aria-label={`${server.label} server address`}
                         value={editor.host}
                         onChange={(event) => updateEditor({ ...editor, host: event.currentTarget.value })}
                         className="w-full rounded-md bg-luminex-panelHover border border-emerald-500/20 px-2 py-1.5 text-xs text-luminex-text font-mono"
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="block text-[10px] text-luminex-textMuted">SSH user</span>
+                      <span className="block text-[10px] text-luminex-textMuted">Server username</span>
                       <input
-                        aria-label={`${server.label} SSH user`}
+                        aria-label={`${server.label} server username`}
                         value={editor.ssh_user}
                         onChange={(event) => updateEditor({ ...editor, ssh_user: event.currentTarget.value })}
                         className="w-full rounded-md bg-luminex-panelHover border border-emerald-500/20 px-2 py-1.5 text-xs text-luminex-text font-mono"
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="block text-[10px] text-luminex-textMuted">SSH port</span>
+                      <span className="block text-[10px] text-luminex-textMuted">Connection number</span>
                       <input
                         type="number"
                         min={1}
                         max={65535}
-                        aria-label={`${server.label} SSH port`}
+                        aria-label={`${server.label} connection number`}
                         value={editor.port}
                         onChange={(event) => updateEditor({ ...editor, port: Number(event.currentTarget.value) })}
                         className="w-full rounded-md bg-luminex-panelHover border border-emerald-500/20 px-2 py-1.5 text-xs text-luminex-text font-mono"
@@ -313,7 +316,9 @@ export const DailyHubView: React.FC = () => {
                     </label>
                   </div>
                   <p className="text-[10px] text-luminex-textMuted">
-                    {editor.ssh_user.trim() ? "Probe uses strict host-key checking and batch authentication." : "Set and save an SSH user before probing."}
+                    {editor.ssh_user.trim()
+                      ? "The app checks the server's identity and uses your saved secure connection key."
+                      : "Enter and save the server username before checking data use."}
                   </p>
                   {server.last_error && <p role="status" className="text-[11px] text-red-300">{server.last_error}</p>}
                   <div className="flex flex-wrap gap-2">
@@ -322,7 +327,7 @@ export const DailyHubView: React.FC = () => {
                       onClick={() => void saveVpnServer(editor)}
                       className="px-3 py-1.5 rounded-lg border border-emerald-500/25 bg-luminex-panelHover text-xs text-luminex-text hover:border-emerald-400/50"
                     >
-                      Save profile
+                      Save server details
                     </button>
                     <button
                       type="button"
@@ -330,7 +335,7 @@ export const DailyHubView: React.FC = () => {
                       disabled={probing || !editor.ssh_user.trim()}
                       className="px-3 py-1.5 rounded-lg border border-cyan-400/35 bg-cyan-500/10 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-40"
                     >
-                      {probing ? "Probing…" : "Save & probe"}
+                      {probing ? "Checking…" : "Save and check use"}
                     </button>
                   </div>
                 </div>

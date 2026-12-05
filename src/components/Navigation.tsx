@@ -43,15 +43,15 @@ interface NavTab {
 export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }) => {
   const tabs: NavTab[] = [
     { id: "dashboard", label: "Overview", icon: LayoutDashboard, enabled: true },
-    { id: "ai-hub", label: "Claude Keys", icon: KeyRound, enabled: true, badge: "5x" },
-    { id: "network", label: "Network Radar", icon: Radio, enabled: true },
-    { id: "ports", label: "Port Hunter", icon: Cpu, enabled: true },
-    { id: "cleaner", label: "Cleaner", icon: Trash2, enabled: true },
-    { id: "devtools", label: "Dev Tools", icon: Wrench, enabled: true },
-    { id: "analytics", label: "Analytics", icon: BarChart3, enabled: true },
-    { id: "partition", label: "Partition", icon: HardDrive, enabled: true },
-    { id: "ai-studio", label: "AI Studio", icon: Sparkles, enabled: true },
-    { id: "daily-hub", label: "Daily Hub", icon: CalendarDays, enabled: true },
+    { id: "ai-hub", label: "AI Keys", icon: KeyRound, enabled: true, badge: "5" },
+    { id: "network", label: "Internet Use", icon: Radio, enabled: true },
+    { id: "ports", label: "Connections", icon: Cpu, enabled: true },
+    { id: "cleaner", label: "Clean Up", icon: Trash2, enabled: true },
+    { id: "devtools", label: "Project Tools", icon: Wrench, enabled: true },
+    { id: "analytics", label: "History", icon: BarChart3, enabled: true },
+    { id: "partition", label: "Drive Info", icon: HardDrive, enabled: true },
+    { id: "ai-studio", label: "Writing Studio", icon: Sparkles, enabled: true },
+    { id: "daily-hub", label: "My Day", icon: CalendarDays, enabled: true },
     { id: "settings", label: "Settings", icon: Sliders, enabled: true },
   ];
 
@@ -80,10 +80,10 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
           <div className="text-sm font-bold tracking-wider uppercase text-[#00ff88] hud-glow-text">
             LUMINEX <span className="text-luminex-text font-medium">V3</span>
           </div>
-          <div className="text-[11px] text-luminex-textMuted">Command HUD</div>
+          <div className="text-[11px] text-luminex-textMuted">PC tools</div>
         </div>
       </div>
-      <nav className="flex-1 p-3 space-y-1" aria-label="Primary">
+      <nav className="flex-1 p-3 space-y-1" aria-label="Main menu">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -124,7 +124,7 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
             <span className="w-2 h-2 rounded-full bg-[#00ff88] shadow-[0_0_8px_#00ff88]" />
             <span className="font-medium text-luminex-text">Online</span>
           </div>
-          <span className="numeric text-[10px] text-emerald-400/80">CSP LOCKED</span>
+          <span className="numeric text-[10px] text-emerald-400/80">PROTECTED</span>
         </div>
       </div>
     </aside>

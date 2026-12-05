@@ -50,14 +50,14 @@ export const Header: React.FC = () => {
               Luminex Optimizer
             </h1>
             <p className="text-[11px] text-luminex-textMuted truncate">
-              Cyber-Emerald Hardware &amp; Developer Command Center
+              Simple tools for your PC and projects
             </p>
           </div>
         </div>
 
         <div className="hidden sm:flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-[#00ff88] numeric pointer-events-none">
           <span className="h-1.5 w-1.5 rounded-full bg-[#00ff88] shadow-[0_0_8px_#00ff88]" />
-          <span>HUD DARK</span>
+          <span>Dark theme</span>
         </div>
       </div>
 

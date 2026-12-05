@@ -36,6 +36,6 @@ describe("Cyber-Emerald shadcn/Recharts Components (S10)", () => {
 
     expect(screen.getByText("No stream data")).toBeInTheDocument();
     expect(screen.getByText("No keys configured")).toBeInTheDocument();
-    expect(screen.getByText("No reclaimable storage breakdown yet.")).toBeInTheDocument();
+    expect(screen.getByText("No space to free up yet.")).toBeInTheDocument();
   });
 });

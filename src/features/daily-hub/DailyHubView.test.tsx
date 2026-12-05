@@ -15,7 +15,7 @@ const focusFixture: DailyFocus = {
   text: "",
   missing: true,
   truncated: false,
-  rule_of_two_warning: "Add one Coding Focus and one Freelance/Branding Action.",
+  rule_of_two_warning: "Add one main work task and one freelance or creative task to your plan.",
 };
 const goalsFixture: GoalsResponse = {
   goals: [],
@@ -54,22 +54,22 @@ describe("DailyHubView (S14)", () => {
       updateSetting,
     }));
     render(<DailyHubView />);
-    expect(screen.getByText("Daily Hub is disabled")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Enable Daily Hub" }));
+    expect(screen.getByText("Daily planning is turned off")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Turn on daily planning" }));
     expect(updateSetting).toHaveBeenCalledWith("enable_daily_hub", "true");
   });
 
   it("shows the loading state", () => {
     useDailyHubStore.setState({ focus: null, loading: true });
     render(<DailyHubView />);
-    expect(screen.getByText("Loading Daily Hub…")).toBeInTheDocument();
+    expect(screen.getByText("Loading your day…")).toBeInTheDocument();
   });
 
   it("shows empty focus, goals, and VPN profile states", () => {
     render(<DailyHubView />);
-    expect(screen.getByText(/TODAY.md does not exist yet/)).toBeInTheDocument();
-    expect(screen.getByText("GOALS.md does not exist yet.")).toBeInTheDocument();
-    expect(screen.getByText("No VPN server profiles are configured.")).toBeInTheDocument();
+    expect(screen.getByText(/Your daily plan has not been created yet/)).toBeInTheDocument();
+    expect(screen.getByText("Your goals list has not been created yet.")).toBeInTheDocument();
+    expect(screen.getByText("No VPN servers have been saved yet.")).toBeInTheDocument();
   });
 
   it("shows and dismisses a visible error", () => {

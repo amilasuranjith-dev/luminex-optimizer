@@ -22,8 +22,8 @@ describe("artifact grouping (S11)", () => {
       candidate("E:\\Projects\\d", "ViteCache", 0),
     ]);
     expect(slices.map((s) => [s.name, s.value, s.count])).toEqual([
-      ["Rust target", 500, 1],
-      ["node_modules", 150, 2],
+      ["Rust build files", 500, 1],
+      ["Project packages", 150, 2],
     ]);
   });
 

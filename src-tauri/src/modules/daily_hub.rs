@@ -337,10 +337,7 @@ fn read_daily_focus(path: &Path) -> AppResult<DailyFocus> {
     let rule_of_two_warning = if has_coding_focus && has_branding_action {
         None
     } else {
-        Some(
-            "Add one Coding Focus and one Freelance/Branding Action to follow the Rule of 2."
-                .to_string(),
-        )
+        Some("Add one main work task and one freelance or creative task to your plan.".to_string())
     };
     Ok(DailyFocus {
         text,

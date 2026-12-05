@@ -31,7 +31,7 @@ export const App: React.FC = () => {
         <Header />
 
         <main className="flex-1 overflow-y-auto p-6 lg:p-8">
-          <ErrorBoundary fallbackTitle="View could not be displayed">
+          <ErrorBoundary fallbackTitle="This page could not be shown">
             {activeTab === "dashboard" && <DashboardView />}
             {activeTab === "ai-hub" && <AiHubView />}
             {activeTab === "network" && <NetworkView />}
@@ -42,7 +42,7 @@ export const App: React.FC = () => {
             {activeTab === "partition" && <PartitionView />}
             {activeTab === "ai-studio" && <AiStudioView />}
             {activeTab === "daily-hub" && (
-              <ErrorBoundary fallbackTitle="Daily Hub could not be displayed">
+              <ErrorBoundary fallbackTitle="My Day could not be shown">
                 <DailyHubView />
               </ErrorBoundary>
             )}
@@ -51,8 +51,8 @@ export const App: React.FC = () => {
         </main>
 
         <footer className="px-6 py-2 border-t border-emerald-500/20 bg-[#060b13]/85 flex items-center justify-between text-[11px] text-luminex-textMuted">
-          <span>Luminex Optimizer v3.0 · Cyber-Emerald Gaming HUD</span>
-          <span className="numeric text-emerald-400/80">Tauri 2 · Rust Native · Strict CSP</span>
+          <span>Luminex Optimizer v3.0 · PC and project tools</span>
+          <span className="numeric text-emerald-400/80">Windows desktop app</span>
         </footer>
       </div>
     </div>

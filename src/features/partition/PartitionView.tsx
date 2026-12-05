@@ -58,7 +58,7 @@ export const PartitionView: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center p-16 space-y-4 text-luminex-textMuted font-mono text-sm">
         <RefreshCw className="w-8 h-8 animate-spin text-luminex-accent" />
-        <span>PROBING DISK LAYOUTS & PREFLIGHT SAFETY REGISTERS...</span>
+        <span>Checking your drives…</span>
       </div>
     );
   }
@@ -70,12 +70,10 @@ export const PartitionView: React.FC = () => {
         <ShieldAlert className="w-5 h-5 text-luminex-accent shrink-0 mt-0.5" />
         <div className="space-y-1 text-xs font-mono">
           <div className="font-bold text-luminex-accent tracking-wide">
-            TIER 0 READ-ONLY PARTITION DIAGNOSTIC & SAFETY SHIELD
+            DRIVE CHECK — VIEW ONLY
           </div>
           <div className="text-luminex-textMuted leading-relaxed">
-            All destructive partition table modifications and cluster moves are permanently gated per ADR 0003.
-            Luminex Optimizer performs 100% read-only layout inspection, contiguous gap verification, and
-            preflight safety analysis. Zero bytes are written to physical storage.
+            This page only reads drive information. It will not change, resize, or move anything.
           </div>
         </div>
       </div>
@@ -93,13 +91,13 @@ export const PartitionView: React.FC = () => {
         </div>
       )}
 
-      {/* Preflight Safety Checklist */}
+      {/* Drive safety checks */}
       <div className="p-4 rounded border border-luminex-border bg-luminex-surface/40 space-y-3">
         <div className="flex items-center justify-between border-b border-luminex-border/50 pb-2">
           <div className="flex items-center space-x-2">
             <Zap className="w-4 h-4 text-luminex-accent" />
             <h3 className="text-xs font-mono font-bold text-luminex-text uppercase tracking-wider">
-              System Preflight Diagnostics
+              Drive safety checks
             </h3>
           </div>
           <button
@@ -107,7 +105,7 @@ export const PartitionView: React.FC = () => {
             className="text-[11px] font-mono text-luminex-accent hover:underline flex items-center space-x-1"
           >
             <RefreshCw className="w-3 h-3" />
-            <span>Refresh Probes</span>
+            <span>Update checks</span>
           </button>
         </div>
 
@@ -119,9 +117,9 @@ export const PartitionView: React.FC = () => {
               <AlertTriangle className="w-5 h-5 text-amber-400" />
             )}
             <div>
-              <div className="text-luminex-textMuted text-[10px]">POWER SOURCE</div>
+              <div className="text-luminex-textMuted text-[10px]">POWER</div>
               <div className="font-bold text-luminex-text">
-                {preflight?.on_ac_power ? "AC Connected (Stable)" : "Battery Mode"}
+                {preflight?.on_ac_power ? "Plugged in" : "Using battery"}
               </div>
             </div>
           </div>
@@ -129,11 +127,11 @@ export const PartitionView: React.FC = () => {
           <div className="p-3 bg-luminex-surface/60 rounded border border-luminex-border/50 flex items-center space-x-3">
             <Battery className="w-5 h-5 text-luminex-accent" />
             <div>
-              <div className="text-luminex-textMuted text-[10px]">BATTERY CAPACITY</div>
+              <div className="text-luminex-textMuted text-[10px]">BATTERY</div>
               <div className="font-bold text-luminex-text">
                 {preflight?.battery_percent !== null && preflight?.battery_percent !== undefined
                   ? `${preflight.battery_percent}% Charged`
-                  : "N/A (Desktop/AC)"}
+                  : "Not available"}
               </div>
             </div>
           </div>
@@ -145,9 +143,9 @@ export const PartitionView: React.FC = () => {
               <XCircle className="w-5 h-5 text-red-400" />
             )}
             <div>
-              <div className="text-luminex-textMuted text-[10px]">NTFS VOLUME HEALTH</div>
+              <div className="text-luminex-textMuted text-[10px]">DRIVE HEALTH</div>
               <div className="font-bold text-luminex-text">
-                {preflight?.ntfs_dirty_bit_clear ? "Clean (Dirty Bit 0)" : "Dirty Flag Active"}
+                {preflight?.ntfs_dirty_bit_clear ? "Looks good" : "Check recommended"}
               </div>
             </div>
           </div>
@@ -159,9 +157,9 @@ export const PartitionView: React.FC = () => {
               <XCircle className="w-5 h-5 text-red-400" />
             )}
             <div>
-              <div className="text-luminex-textMuted text-[10px]">READ PREFLIGHT</div>
+              <div className="text-luminex-textMuted text-[10px]">SAFETY CHECK</div>
               <div className="font-bold text-luminex-accent">
-                {preflight?.safe_for_analysis ? "Ready for Analysis" : "Blocked"}
+                {preflight?.safe_for_analysis ? "Ready to view" : "Blocked"}
               </div>
             </div>
           </div>
@@ -179,7 +177,7 @@ export const PartitionView: React.FC = () => {
         )}
       </div>
 
-      {/* Disk Selection & Layout Visualizer */}
+      {/* Drive layout */}
       {selectedDisk ? (
         <div className="p-4 rounded border border-luminex-border bg-luminex-surface/40 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-luminex-border/50 pb-2">
@@ -204,7 +202,7 @@ export const PartitionView: React.FC = () => {
               )}
             </div>
             <div className="text-xs font-mono text-luminex-textMuted">
-              Capacity: <span className="text-luminex-accent font-bold">{formatBytes(selectedDisk.total_bytes)}</span> • Bus:{" "}
+              Size: <span className="text-luminex-accent font-bold">{formatBytes(selectedDisk.total_bytes)}</span> • Connection:{" "}
               <span className="text-luminex-text">{selectedDisk.bus_type}</span>
             </div>
           </div>
@@ -212,8 +210,8 @@ export const PartitionView: React.FC = () => {
           {/* Disk Partition Bar */}
           <div className="space-y-2">
             <div className="text-[11px] font-mono text-luminex-textMuted flex items-center justify-between">
-              <span>PHYSICAL BLOCK LAYOUT (LEFT = LOW LBA • RIGHT = HIGH LBA)</span>
-              <span>CONTIGUOUS GAP DETECTION</span>
+              <span>DRIVE SECTIONS AND FREE SPACE</span>
+              <span>FREE SPACE GAPS</span>
             </div>
 
             <div className="h-14 bg-black/60 rounded border border-luminex-border/80 flex p-1 space-x-1 overflow-x-auto">
@@ -254,9 +252,9 @@ export const PartitionView: React.FC = () => {
                   className="h-full border border-dashed border-purple-500/50 bg-purple-950/20 rounded p-1.5 flex flex-col justify-between font-mono text-[10px] text-purple-300"
                 >
                   <div className="font-bold flex items-center space-x-1">
-                    <span>UNALLOCATED</span>
+                    <span>FREE SPACE</span>
                   </div>
-                  <div className="text-[9px] text-purple-400">Free Space Gap</div>
+                  <div className="text-[9px] text-purple-400">Available space</div>
                   <div className="text-[9px] font-bold">{formatBytes(gap.length_bytes)}</div>
                 </div>
               ))}
@@ -270,11 +268,11 @@ export const PartitionView: React.FC = () => {
                 <tr className="border-b border-luminex-border/40 text-[10px] text-luminex-textMuted">
                   <th className="py-1.5 px-2">#</th>
                   <th className="py-1.5 px-2">DRIVE</th>
-                  <th className="py-1.5 px-2">LABEL</th>
-                  <th className="py-1.5 px-2">FS</th>
+                  <th className="py-1.5 px-2">NAME</th>
+                  <th className="py-1.5 px-2">FILE SYSTEM</th>
                   <th className="py-1.5 px-2">SIZE</th>
-                  <th className="py-1.5 px-2">FLAGS</th>
-                  <th className="py-1.5 px-2">STARTING OFFSET</th>
+                  <th className="py-1.5 px-2">PURPOSE</th>
+                  <th className="py-1.5 px-2">START POSITION</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-luminex-border/20">
@@ -293,15 +291,15 @@ export const PartitionView: React.FC = () => {
                           </span>
                         )}
                         {p.is_boot && (
-                          <span className="text-[9px] px-1 bg-cyan-950 text-cyan-300 rounded">BOOT</span>
+                          <span className="text-[9px] px-1 bg-cyan-950 text-cyan-300 rounded">Starts Windows</span>
                         )}
                         {p.is_recovery && (
-                          <span className="text-[9px] px-1 bg-amber-950 text-amber-300 rounded">RECOVERY</span>
+                          <span className="text-[9px] px-1 bg-amber-950 text-amber-300 rounded">Recovery</span>
                         )}
                       </div>
                     </td>
                     <td className="py-1.5 px-2 text-[10px] text-luminex-textMuted font-mono">
-                      {formatBytes(p.starting_offset)} (LBA)
+                      {formatBytes(p.starting_offset)}
                     </td>
                   </tr>
                 ))}
@@ -311,22 +309,22 @@ export const PartitionView: React.FC = () => {
         </div>
       ) : (
         <div className="p-8 border border-luminex-border rounded bg-luminex-surface/20 text-center font-mono text-xs text-luminex-textMuted">
-          No physical disk partitions detected.
+          No drive sections found.
         </div>
       )}
 
-      {/* Free-Space Transfer Feasibility Dry-Run Simulator */}
+      {/* Check whether space could be moved */}
       <div className="p-4 rounded border border-luminex-border bg-luminex-surface/40 space-y-4">
         <div className="flex items-center space-x-2 border-b border-luminex-border/50 pb-2">
           <Cpu className="w-4 h-4 text-luminex-accent" />
           <h3 className="text-xs font-mono font-bold text-luminex-text uppercase tracking-wider">
-            Transfer Feasibility & Contiguity Simulation (Dry Run)
+            Check whether space can be moved
           </h3>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-mono">
           <div>
-            <label className="block text-luminex-textMuted text-[10px] mb-1">SOURCE PARTITION (SHRINK)</label>
+            <label className="block text-luminex-textMuted text-[10px] mb-1">DRIVE TO FREE SPACE FROM</label>
             <input
               type="text"
               value={sourcePartition}
@@ -335,12 +333,12 @@ export const PartitionView: React.FC = () => {
               className="w-full bg-black/60 border border-luminex-border rounded px-3 py-2 text-luminex-text focus:outline-none focus:border-luminex-accent"
             />
             <span className="text-[10px] text-luminex-textMuted mt-1 block">
-              Volume from which free space would be freed
+              The drive that may have extra space
             </span>
           </div>
 
           <div>
-            <label className="block text-luminex-textMuted text-[10px] mb-1">TARGET PARTITION (EXPAND)</label>
+            <label className="block text-luminex-textMuted text-[10px] mb-1">DRIVE TO ADD SPACE TO</label>
             <input
               type="text"
               value={targetPartition}
@@ -349,12 +347,12 @@ export const PartitionView: React.FC = () => {
               className="w-full bg-black/60 border border-luminex-border rounded px-3 py-2 text-luminex-text focus:outline-none focus:border-luminex-accent"
             />
             <span className="text-[10px] text-luminex-textMuted mt-1 block">
-              Volume needing additional storage capacity
+              The drive that needs more space
             </span>
           </div>
 
           <div>
-            <label className="block text-luminex-textMuted text-[10px] mb-1">REQUESTED TRANSFER (GB)</label>
+            <label className="block text-luminex-textMuted text-[10px] mb-1">SPACE TO CHECK (GB)</label>
             <input
               type="number"
               min="1"
@@ -364,7 +362,7 @@ export const PartitionView: React.FC = () => {
               className="w-full bg-black/60 border border-luminex-border rounded px-3 py-2 text-luminex-text focus:outline-none focus:border-luminex-accent"
             />
             <span className="text-[10px] text-luminex-textMuted mt-1 block">
-              Storage delta to evaluate
+              Amount of space to check
             </span>
           </div>
         </div>
@@ -380,7 +378,7 @@ export const PartitionView: React.FC = () => {
             ) : (
               <HelpCircle className="w-3.5 h-3.5" />
             )}
-            <span>Evaluate Transfer Feasibility (Dry Run)</span>
+            <span>Check if space can be moved</span>
           </button>
         </div>
 
@@ -395,7 +393,7 @@ export const PartitionView: React.FC = () => {
                   <XCircle className="w-5 h-5 text-red-400" />
                 )}
                 <span className="font-bold text-luminex-text">
-                  Direct Transfer into {simulationResult.target_partition}:{" "}
+                  Space can be added to {simulationResult.target_partition}:{" "}
                   {simulationResult.transfer_possible_without_relocation ? "POSSIBLE" : "NOT POSSIBLE"}
                 </span>
               </div>
@@ -406,12 +404,12 @@ export const PartitionView: React.FC = () => {
                     : "bg-red-950 text-red-300 border border-red-600/50"
                 }`}
               >
-                {simulationResult.directly_adjacent ? "CONTIGUOUS BOUNDARY" : "NON-CONTIGUOUS BLOCKS"}
+                {simulationResult.directly_adjacent ? "SPACE IS NEXT TO THE DRIVE" : "OTHER SECTIONS IN THE WAY"}
               </span>
             </div>
 
             <div className="p-3 bg-luminex-surface/50 rounded border border-luminex-border/50 space-y-1">
-              <div className="text-[10px] text-luminex-textMuted uppercase font-bold">Risk Assessment:</div>
+              <div className="text-[10px] text-luminex-textMuted uppercase font-bold">Things to know:</div>
               <div
                 className={`text-xs ${
                   simulationResult.risk_assessment.includes("CRITICAL")
@@ -426,7 +424,7 @@ export const PartitionView: React.FC = () => {
             {simulationResult.intervening_partitions.length > 0 && (
               <div className="space-y-1">
                 <div className="text-[10px] text-amber-400 font-bold uppercase">
-                  Intervening Partitions Blocking Contiguous Extension:
+                  Other drive sections in the way:
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {simulationResult.intervening_partitions.map((name, i) => (
@@ -442,7 +440,7 @@ export const PartitionView: React.FC = () => {
             )}
 
             <div className="space-y-1">
-              <div className="text-[10px] text-luminex-textMuted uppercase font-bold">Safety Diagnostic Log:</div>
+              <div className="text-[10px] text-luminex-textMuted uppercase font-bold">What the check found:</div>
               <ul className="space-y-1 text-[11px] text-luminex-textMuted list-disc pl-4">
                 {simulationResult.required_actions.map((act, i) => (
                   <li key={i}>{act}</li>
