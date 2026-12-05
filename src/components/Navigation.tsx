@@ -10,6 +10,7 @@ import {
   BarChart3,
   HardDrive,
   Sparkles,
+  CalendarDays,
 } from "lucide-react";
 
 export type TabId =
@@ -23,7 +24,8 @@ export type TabId =
   | "devtools"
   | "analytics"
   | "partition"
-  | "ai-studio";
+  | "ai-studio"
+  | "daily-hub";
 
 interface NavigationProps {
   activeTab: TabId;
@@ -49,6 +51,7 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
     { id: "analytics", label: "Analytics", icon: BarChart3, enabled: true },
     { id: "partition", label: "Partition", icon: HardDrive, enabled: true },
     { id: "ai-studio", label: "AI Studio", icon: Sparkles, enabled: true },
+    { id: "daily-hub", label: "Daily Hub", icon: CalendarDays, enabled: true },
     { id: "settings", label: "Settings", icon: Sliders, enabled: true },
   ];
 

@@ -52,6 +52,7 @@ impl ModuleSupervisor {
                 "enable_partitioner" => settings.enable_partitioner,
                 "enable_ai_hub" => settings.enable_ai_hub,
                 "enable_ai_studio" => settings.enable_ai_studio,
+                "enable_daily_hub" => settings.enable_daily_hub,
                 "enable_dummy_test" => settings.enable_dummy_test,
                 _ => true,
             };

@@ -37,6 +37,19 @@ pub struct AiStudioPostRow {
 }
 
 #[derive(Debug, Clone)]
+pub struct VpnServerRow {
+    pub id: String,
+    pub label: String,
+    pub host: String,
+    pub port: u16,
+    pub ssh_user: String,
+    pub monthly_cap_gb: f64,
+    pub last_used_gb: Option<f64>,
+    pub last_checked_ms: Option<u64>,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone)]
 pub struct ClaudeKeyUpsert {
     pub id: String,
     pub label: String,
@@ -145,6 +158,20 @@ pub enum DbWriteTask {
         settings_path: String,
         backup_path: Option<String>,
         success: bool,
+        respond_to: SyncSender<AppResult<()>>,
+    },
+    ListVpnServers {
+        respond_to: SyncSender<AppResult<Vec<VpnServerRow>>>,
+    },
+    UpsertVpnServer {
+        row: VpnServerRow,
+        respond_to: SyncSender<AppResult<()>>,
+    },
+    UpdateVpnServerProbe {
+        id: String,
+        used_gb: Option<f64>,
+        checked_at_ms: u64,
+        error: Option<String>,
         respond_to: SyncSender<AppResult<()>>,
     },
 }
@@ -314,6 +341,27 @@ impl AppDb {
                                 })();
                                 let _ = respond_to.send(res);
                             }
+                            DbWriteTask::ListVpnServers { respond_to } => {
+                                let _ = respond_to.send(Self::read_vpn_server_rows(&conn));
+                            }
+                            DbWriteTask::UpsertVpnServer { row, respond_to } => {
+                                let _ = respond_to.send(Self::write_vpn_server(&conn, row));
+                            }
+                            DbWriteTask::UpdateVpnServerProbe {
+                                id,
+                                used_gb,
+                                checked_at_ms,
+                                error,
+                                respond_to,
+                            } => {
+                                let _ = respond_to.send(Self::write_vpn_server_probe(
+                                    &conn,
+                                    &id,
+                                    used_gb,
+                                    checked_at_ms,
+                                    error,
+                                ));
+                            }
                             other => {
                                 Self::handle_claude_write_task(&conn, other);
                             }
@@ -477,6 +525,37 @@ impl AppDb {
             tx.execute("PRAGMA user_version = 6", [])?;
             tx.commit()?;
             user_version = 6;
+        }
+
+        if user_version < 7 {
+            let tx = conn.transaction()?;
+            tx.execute(
+                "CREATE TABLE IF NOT EXISTS vpn_servers (
+                    id TEXT PRIMARY KEY,
+                    label TEXT NOT NULL,
+                    host TEXT NOT NULL,
+                    port INTEGER NOT NULL DEFAULT 22,
+                    ssh_user TEXT NOT NULL DEFAULT '',
+                    monthly_cap_gb REAL NOT NULL DEFAULT 95.0,
+                    last_used_gb REAL NULL,
+                    last_checked_ms INTEGER NULL,
+                    last_error TEXT NULL
+                )",
+                [],
+            )?;
+            tx.execute(
+                "INSERT OR IGNORE INTO vpn_servers (id, label, host, port, ssh_user, monthly_cap_gb)
+                 VALUES (?1, ?2, ?3, 22, '', 95.0)",
+                rusqlite::params!["azure-pune", "Azure Pune", "20.207.197.107"],
+            )?;
+            tx.execute(
+                "INSERT OR IGNORE INTO vpn_servers (id, label, host, port, ssh_user, monthly_cap_gb)
+                 VALUES (?1, ?2, ?3, 22, '', 95.0)",
+                rusqlite::params!["aws-sydney", "AWS Sydney", "16.176.94.233"],
+            )?;
+            tx.execute("PRAGMA user_version = 7", [])?;
+            tx.commit()?;
+            user_version = 7;
         }
 
         let _ = user_version;
@@ -823,6 +902,27 @@ impl AppDb {
                     .map(|_| ())
                     .map_err(AppError::from);
                 let _ = respond_to.send(res);
+            }
+            DbWriteTask::ListVpnServers { respond_to } => {
+                let _ = respond_to.send(AppDb::read_vpn_server_rows(conn));
+            }
+            DbWriteTask::UpsertVpnServer { row, respond_to } => {
+                let _ = respond_to.send(AppDb::write_vpn_server(conn, row));
+            }
+            DbWriteTask::UpdateVpnServerProbe {
+                id,
+                used_gb,
+                checked_at_ms,
+                error,
+                respond_to,
+            } => {
+                let _ = respond_to.send(AppDb::write_vpn_server_probe(
+                    conn,
+                    &id,
+                    used_gb,
+                    checked_at_ms,
+                    error,
+                ));
             }
             _ => {}
         }
@@ -1322,6 +1422,152 @@ impl AppDb {
             .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
     }
 
+    pub fn list_vpn_servers(&self) -> AppResult<Vec<VpnServerRow>> {
+        if self.db_path.to_string_lossy() == ":memory:" {
+            let (tx, rx) = sync_channel(1);
+            self.write_tx
+                .send(DbWriteTask::ListVpnServers { respond_to: tx })
+                .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+            return rx.recv().map_err(|e| {
+                AppError::Internal(format!("DB writer response recv failed: {}", e))
+            })?;
+        }
+        let conn = Self::open_connection(&self.db_path)?;
+        Self::read_vpn_server_rows(&conn)
+    }
+
+    pub fn get_vpn_server(&self, id: &str) -> AppResult<Option<VpnServerRow>> {
+        Ok(self
+            .list_vpn_servers()?
+            .into_iter()
+            .find(|server| server.id == id))
+    }
+
+    pub fn upsert_vpn_server(&self, row: VpnServerRow) -> AppResult<()> {
+        let (tx, rx) = sync_channel(1);
+        self.write_tx
+            .send(DbWriteTask::UpsertVpnServer {
+                row,
+                respond_to: tx,
+            })
+            .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+        rx.recv()
+            .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
+    }
+
+    pub fn update_vpn_server_probe(
+        &self,
+        id: &str,
+        used_gb: Option<f64>,
+        checked_at_ms: u64,
+        error: Option<&str>,
+    ) -> AppResult<()> {
+        let (tx, rx) = sync_channel(1);
+        self.write_tx
+            .send(DbWriteTask::UpdateVpnServerProbe {
+                id: id.to_string(),
+                used_gb,
+                checked_at_ms,
+                error: error.map(str::to_string),
+                respond_to: tx,
+            })
+            .map_err(|e| AppError::Internal(format!("DB writer channel send failed: {}", e)))?;
+        rx.recv()
+            .map_err(|e| AppError::Internal(format!("DB writer response recv failed: {}", e)))?
+    }
+
+    fn read_vpn_server_rows(conn: &Connection) -> AppResult<Vec<VpnServerRow>> {
+        let mut stmt = conn.prepare(
+            "SELECT id, label, host, port, ssh_user, monthly_cap_gb,
+                    last_used_gb, last_checked_ms, last_error
+             FROM vpn_servers ORDER BY id",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            let port_value: i64 = row.get(3)?;
+            let port = u16::try_from(port_value).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    3,
+                    rusqlite::types::Type::Integer,
+                    Box::new(error),
+                )
+            })?;
+            let checked: Option<i64> = row.get(7)?;
+            Ok(VpnServerRow {
+                id: row.get(0)?,
+                label: row.get(1)?,
+                host: row.get(2)?,
+                port,
+                ssh_user: row.get(4)?,
+                monthly_cap_gb: row.get(5)?,
+                last_used_gb: row.get(6)?,
+                last_checked_ms: checked.map(|value| value.max(0) as u64),
+                last_error: row.get(8)?,
+            })
+        })?;
+        let mut servers = Vec::new();
+        for row in rows {
+            servers.push(row?);
+        }
+        Ok(servers)
+    }
+
+    fn write_vpn_server(conn: &Connection, row: VpnServerRow) -> AppResult<()> {
+        conn.execute(
+            "INSERT INTO vpn_servers (id, label, host, port, ssh_user, monthly_cap_gb)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(id) DO UPDATE SET
+                label = excluded.label,
+                host = excluded.host,
+                port = excluded.port,
+                ssh_user = excluded.ssh_user,
+                monthly_cap_gb = excluded.monthly_cap_gb,
+                last_used_gb = CASE
+                    WHEN vpn_servers.host != excluded.host
+                      OR vpn_servers.port != excluded.port
+                      OR vpn_servers.ssh_user != excluded.ssh_user
+                    THEN NULL ELSE vpn_servers.last_used_gb END,
+                last_checked_ms = CASE
+                    WHEN vpn_servers.host != excluded.host
+                      OR vpn_servers.port != excluded.port
+                      OR vpn_servers.ssh_user != excluded.ssh_user
+                    THEN NULL ELSE vpn_servers.last_checked_ms END,
+                last_error = CASE
+                    WHEN vpn_servers.host != excluded.host
+                      OR vpn_servers.port != excluded.port
+                      OR vpn_servers.ssh_user != excluded.ssh_user
+                    THEN NULL ELSE vpn_servers.last_error END",
+            rusqlite::params![
+                row.id,
+                row.label,
+                row.host,
+                i64::from(row.port),
+                row.ssh_user,
+                row.monthly_cap_gb,
+            ],
+        )?;
+        Ok(())
+    }
+
+    fn write_vpn_server_probe(
+        conn: &Connection,
+        id: &str,
+        used_gb: Option<f64>,
+        checked_at_ms: u64,
+        error: Option<String>,
+    ) -> AppResult<()> {
+        let checked_at = i64::try_from(checked_at_ms)
+            .map_err(|_| AppError::Validation("Probe timestamp is out of range".to_string()))?;
+        conn.execute(
+            "UPDATE vpn_servers
+             SET last_used_gb = COALESCE(?2, last_used_gb),
+                 last_checked_ms = ?3,
+                 last_error = ?4
+             WHERE id = ?1",
+            rusqlite::params![id, used_gb, checked_at, error],
+        )?;
+        Ok(())
+    }
+
     pub fn list_claude_keys(&self) -> AppResult<Vec<ClaudeKeyRow>> {
         if self.db_path.to_string_lossy() == ":memory:" {
             return Ok(Vec::new());
@@ -1519,6 +1765,28 @@ mod tests {
         }
 
         let _ = std::fs::remove_file(&db_path);
+        Ok(())
+    }
+
+    #[test]
+    fn vpn_server_migration_seeds_profiles_and_keeps_user_editable() -> AppResult<()> {
+        let db = AppDb::new_in_memory()?;
+        let servers = db.list_vpn_servers()?;
+        assert_eq!(servers.len(), 2);
+        let azure = servers
+            .iter()
+            .find(|server| server.id == "azure-pune")
+            .ok_or_else(|| AppError::Internal("Azure seed row missing".to_string()))?;
+        assert_eq!(azure.host, "20.207.197.107");
+        assert_eq!(azure.port, 22);
+        assert!(azure.ssh_user.is_empty());
+        assert_eq!(azure.monthly_cap_gb, 95.0);
+        let aws = servers
+            .iter()
+            .find(|server| server.id == "aws-sydney")
+            .ok_or_else(|| AppError::Internal("AWS seed row missing".to_string()))?;
+        assert_eq!(aws.label, "AWS Sydney");
+        assert_eq!(aws.host, "16.176.94.233");
         Ok(())
     }
 

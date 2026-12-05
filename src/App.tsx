@@ -12,6 +12,7 @@ import { AnalyticsView } from "./features/analytics/AnalyticsView";
 import { PartitionView } from "./features/partition/PartitionView";
 import { SettingsView } from "./features/settings/SettingsView";
 import { AiStudioView } from "./features/ai-studio/AiStudioView";
+import { DailyHubView } from "./features/daily-hub/DailyHubView";
 import { useThemeStore } from "./store/themeStore";
 
 export const App: React.FC = () => {
@@ -40,6 +41,11 @@ export const App: React.FC = () => {
             {activeTab === "analytics" && <AnalyticsView />}
             {activeTab === "partition" && <PartitionView />}
             {activeTab === "ai-studio" && <AiStudioView />}
+            {activeTab === "daily-hub" && (
+              <ErrorBoundary fallbackTitle="Daily Hub could not be displayed">
+                <DailyHubView />
+              </ErrorBoundary>
+            )}
             {activeTab === "settings" && <SettingsView />}
           </ErrorBoundary>
         </main>

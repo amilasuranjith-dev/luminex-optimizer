@@ -538,3 +538,95 @@ pub async fn auto_switch_healthiest_claude_key(
         .await
         .map_err(IpcError::from)
 }
+
+#[tauri::command]
+pub async fn get_daily_hub_status(
+    state: State<'_, AppState>,
+) -> Result<crate::modules::daily_hub::DailyHubStatus, IpcError> {
+    state
+        .daily_hub_module
+        .status()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn get_daily_focus(
+    state: State<'_, AppState>,
+) -> Result<crate::modules::daily_hub::DailyFocus, IpcError> {
+    state
+        .daily_hub_module
+        .get_daily_focus()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn save_today(
+    text: String,
+    state: State<'_, AppState>,
+) -> Result<crate::modules::daily_hub::DailyFocus, IpcError> {
+    state
+        .daily_hub_module
+        .save_today(text)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn get_goals(
+    state: State<'_, AppState>,
+) -> Result<crate::modules::daily_hub::GoalsResponse, IpcError> {
+    state
+        .daily_hub_module
+        .get_goals()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn toggle_goal(
+    line_index: u32,
+    state: State<'_, AppState>,
+) -> Result<crate::modules::daily_hub::GoalsResponse, IpcError> {
+    state
+        .daily_hub_module
+        .toggle_goal(line_index)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn list_vpn_servers(
+    state: State<'_, AppState>,
+) -> Result<Vec<crate::modules::daily_hub::VpnServer>, IpcError> {
+    state
+        .daily_hub_module
+        .list_vpn_servers()
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn save_vpn_server(
+    input: crate::modules::daily_hub::VpnServerInput,
+    state: State<'_, AppState>,
+) -> Result<crate::modules::daily_hub::VpnServer, IpcError> {
+    state
+        .daily_hub_module
+        .save_vpn_server(input)
+        .await
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+pub async fn probe_vpn_server(
+    server_id: String,
+    state: State<'_, AppState>,
+) -> Result<crate::modules::daily_hub::VpnServer, IpcError> {
+    state
+        .daily_hub_module
+        .probe_vpn_server(server_id)
+        .await
+        .map_err(IpcError::from)
+}

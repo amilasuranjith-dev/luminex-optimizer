@@ -18,6 +18,7 @@ use crate::modules::ai_hub::AiHubModule;
 use crate::modules::ai_studio::AiStudioModule;
 use crate::modules::analytics::AnalyticsModule;
 use crate::modules::cleaner::CleanerModule;
+use crate::modules::daily_hub::DailyHubModule;
 use crate::modules::dev_toolkit::DevToolkitModule;
 #[cfg(debug_assertions)]
 use crate::modules::dummy_test::DummyTestModule;
@@ -46,6 +47,7 @@ pub struct AppState {
     pub partition_module: Arc<PartitionModule>,
     pub ai_hub_module: Arc<AiHubModule>,
     pub ai_studio_module: Arc<AiStudioModule>,
+    pub daily_hub_module: Arc<DailyHubModule>,
 }
 
 fn create_or_show_window(app: &tauri::AppHandle) {
@@ -101,6 +103,7 @@ fn main() {
     let partition_module = Arc::new(PartitionModule::new());
     let ai_hub_module = Arc::new(AiHubModule::new(Arc::new(db.clone())));
     let ai_studio_module = Arc::new(AiStudioModule::new(Arc::new(db.clone())));
+    let daily_hub_module = Arc::new(DailyHubModule::new(Arc::new(db.clone())));
 
     let state = AppState {
         db,
@@ -117,6 +120,7 @@ fn main() {
         partition_module,
         ai_hub_module,
         ai_studio_module,
+        daily_hub_module,
     };
 
     let builder = tauri::Builder::default()
@@ -183,6 +187,7 @@ fn main() {
             let partition = app_state.partition_module.clone();
             let ai_hub = app_state.ai_hub_module.clone();
             let ai_studio = app_state.ai_studio_module.clone();
+            let daily_hub = app_state.daily_hub_module.clone();
             let settings_clone = app_state.settings.clone();
 
             tauri::async_runtime::spawn(async move {
@@ -210,6 +215,9 @@ fn main() {
                 supervisor.register(Box::new(AiHubAdapter(ai_hub))).await;
                 supervisor
                     .register(Box::new(AiStudioAdapter(ai_studio)))
+                    .await;
+                supervisor
+                    .register(Box::new(DailyHubAdapter(daily_hub)))
                     .await;
                 if let Ok(settings) = settings_clone.load() {
                     let _ = supervisor.sync_with_settings(&settings).await;
@@ -284,6 +292,14 @@ fn main() {
             ipc::run_ai_studio_stage2,
             ipc::list_ai_studio_drafts,
             ipc::save_ai_studio_draft,
+            ipc::get_daily_hub_status,
+            ipc::get_daily_focus,
+            ipc::save_today,
+            ipc::get_goals,
+            ipc::toggle_goal,
+            ipc::list_vpn_servers,
+            ipc::save_vpn_server,
+            ipc::probe_vpn_server,
         ]);
 
     builder
@@ -512,6 +528,31 @@ impl crate::core::module::LuminexModule for AiStudioAdapter {
     }
     fn setting_key(&self) -> &'static str {
         "enable_ai_studio"
+    }
+    async fn start(
+        &self,
+        ctx: crate::core::module::ModuleContext,
+    ) -> crate::core::error::AppResult<()> {
+        self.0.start(ctx).await
+    }
+    async fn stop(&self) -> crate::core::error::AppResult<()> {
+        self.0.stop().await
+    }
+    fn health(&self) -> crate::core::module::ModuleHealth {
+        self.0.health()
+    }
+}
+
+// Adapter wrapper for Daily Hub module
+struct DailyHubAdapter(Arc<DailyHubModule>);
+
+#[async_trait::async_trait]
+impl crate::core::module::LuminexModule for DailyHubAdapter {
+    fn id(&self) -> &'static str {
+        "daily_hub"
+    }
+    fn setting_key(&self) -> &'static str {
+        "enable_daily_hub"
     }
     async fn start(
         &self,

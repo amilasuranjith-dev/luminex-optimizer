@@ -25,6 +25,12 @@ mod export_types {
         let _ = IpcError::export_all();
         let _ = AppSettings::export_all();
         let _ = ModuleHealth::export_all();
+        let _ = crate::modules::daily_hub::DailyHubStatus::export_all();
+        let _ = crate::modules::daily_hub::DailyFocus::export_all();
+        let _ = crate::modules::daily_hub::GoalItem::export_all();
+        let _ = crate::modules::daily_hub::GoalsResponse::export_all();
+        let _ = crate::modules::daily_hub::VpnServer::export_all();
+        let _ = crate::modules::daily_hub::VpnServerInput::export_all();
         let _ = SocketProtocol::export_all();
         let _ = SocketEntry::export_all();
         let _ = ProcessDetails::export_all();

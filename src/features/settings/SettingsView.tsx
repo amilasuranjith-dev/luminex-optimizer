@@ -152,6 +152,12 @@ export const SettingsView: React.FC = () => {
               val: settings.enable_ai_studio,
             },
             {
+              key: "enable_daily_hub",
+              label: "Daily Hub & VPN Quota Monitor",
+              desc: "CAREER-HUB focus board and on-demand read-only SSH quota probes",
+              val: settings.enable_daily_hub,
+            },
+            {
               key: "enable_network_radar",
               label: "Network Radar Sentinel",
               desc: "De-duplicated physical vs. VPN bandwidth tracking & SQLite logging",
