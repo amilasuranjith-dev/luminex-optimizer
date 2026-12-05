@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import React, { useEffect, useMemo } from "react";
 import { RadialGaugeMeter, NeonAreaChart } from "../../components/charts";
 import { useTelemetryStore } from "../../store/telemetryStore";
@@ -14,9 +15,8 @@ import {
 } from "lucide-react";
 
 export const DashboardView: React.FC = () => {
-  const { settings, updateSetting } = useSettingsStore();
-  const { snapshot, history, loading, error, fetchSnapshot, fetchHistory } =
-    useTelemetryStore();
+  const { settings, updateSetting } = useSettingsStore(useShallow((s) => ({ settings: s.settings, updateSetting: s.updateSetting })));
+  const { snapshot, history, loading, error, fetchSnapshot, fetchHistory } = useTelemetryStore(useShallow((s) => ({ snapshot: s.snapshot, history: s.history, loading: s.loading, error: s.error, fetchSnapshot: s.fetchSnapshot, fetchHistory: s.fetchHistory })));
 
   useEffect(() => {
     if (settings.enable_telemetry) {

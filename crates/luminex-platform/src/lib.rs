@@ -17,34 +17,46 @@ pub use analytics::{
     format_network_trends_csv, AnalyticsSummary, CleanerTrendPoint, NetworkTrendPoint, PruneResult,
     SystemTrendPoint,
 };
+#[cfg(any(test, feature = "test-fakes"))]
+pub use cleaner::FakeCleanerProbe;
 pub use cleaner::{
     is_path_protected, CleanCandidate, CleanCategory, CleanExecutionReport, CleanPreviewResponse,
-    CleanerAuditEntry, CleanerProbe, FakeCleanerProbe, RiskLevel, WindowsCleanerProbe,
+    CleanerAuditEntry, CleanerProbe, RiskLevel, WindowsCleanerProbe,
 };
+#[cfg(any(test, feature = "test-fakes"))]
+pub use dev_toolkit::FakeDevToolkitProbe;
 pub use dev_toolkit::{
     compute_cleaned_path, expand_env_vars, find_shadowed_binaries, parse_hosts_file,
-    parse_path_string, render_hosts_file, BuildThrottleStatus, DevToolkitProbe,
-    FakeDevToolkitProbe, HostsProfile, HostsRule, NodeModulesCandidate, PathDoctorReport,
-    PathEntry, ShadowedBinary, WindowsDevToolkitProbe,
+    parse_path_string, render_hosts_file, BuildThrottleStatus, DevToolkitProbe, HostsProfile,
+    HostsRule, NodeModulesCandidate, PathDoctorReport, PathEntry, ShadowedBinary,
+    WindowsDevToolkitProbe,
 };
+#[cfg(any(test, feature = "test-fakes"))]
+pub use network::FakeNetworkProbe;
 pub use network::{
-    classify_adapter, AdapterClass, FakeNetworkProbe, NetworkProbe, RawAdapterSample,
-    WindowsNetworkProbe,
+    classify_adapter, AdapterClass, NetworkProbe, RawAdapterSample, WindowsNetworkProbe,
 };
+#[cfg(any(test, feature = "test-fakes"))]
+pub use partition::FakePartitionProvider;
 pub use partition::{
-    calculate_unallocated_gaps, evaluate_transfer_feasibility, DiskLayout, FakePartitionProvider,
-    FeasibilityDryRunResult, PartitionGap, PartitionInfo, PartitionPreflightReport,
-    PartitionProvider, WindowsPartitionProvider,
+    calculate_unallocated_gaps, evaluate_transfer_feasibility, DiskLayout, FeasibilityDryRunResult,
+    PartitionGap, PartitionInfo, PartitionPreflightReport, PartitionProvider,
+    WindowsPartitionProvider,
 };
+#[cfg(any(test, feature = "test-fakes"))]
+pub use process::FakeProcessProbe;
 pub use process::{
-    check_protected_process, FakeProcessProbe, KillExecutionResult, KillPreviewResponse,
-    ProcessDetails, ProcessProbe, SocketEntry, SocketProtocol, WindowsProcessProbe,
+    check_protected_process, KillExecutionResult, KillPreviewResponse, ProcessDetails,
+    ProcessProbe, SocketEntry, SocketProtocol, WindowsProcessProbe,
 };
+#[cfg(any(test, feature = "test-fakes"))]
+pub use telemetry::FakeTelemetryProbe;
 pub use telemetry::{
-    CpuMemoryMetrics, FakeTelemetryProbe, GpuMetrics, TelemetryProbe, TelemetrySnapshot,
-    ThermalMetrics, WindowsTelemetryProbe,
+    CpuMemoryMetrics, GpuMetrics, TelemetryProbe, TelemetrySnapshot, ThermalMetrics,
+    WindowsTelemetryProbe,
 };
 
+#[cfg(any(test, feature = "test-fakes"))]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use thiserror::Error;
 
@@ -60,6 +72,10 @@ pub enum PlatformError {
     ProtectedProcess(String),
     #[error("PID reuse detected: target process was replaced")]
     PidReused,
+    #[error("Process identity could not be verified; refusing to act on it")]
+    IdentityUnverified,
+    #[error("Partial deletion, some content could not be removed: {0}")]
+    PartialDeletion(String),
     #[error("Operation timed out: {0}")]
     Timeout(String),
     #[error("IO error: {0}")]
@@ -126,11 +142,13 @@ impl SystemProbe for WindowsSystemProbe {
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 /// Fake implementation for unit tests
 pub struct FakeSystemProbe {
     memory_bytes: AtomicUsize,
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl FakeSystemProbe {
     pub fn new(initial_memory: usize) -> Self {
         Self {
@@ -143,12 +161,14 @@ impl FakeSystemProbe {
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl Default for FakeSystemProbe {
     fn default() -> Self {
         Self::new(30 * 1024 * 1024)
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl SystemProbe for FakeSystemProbe {
     fn current_process_memory(&self) -> PlatformResult<usize> {
         Ok(self.memory_bytes.load(Ordering::SeqCst))

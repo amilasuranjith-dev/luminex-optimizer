@@ -2,6 +2,7 @@ pub mod ai_hub;
 pub mod analytics;
 pub mod cleaner;
 pub mod dev_toolkit;
+#[cfg(debug_assertions)]
 pub mod dummy_test;
 pub mod network_radar;
 pub mod partition;

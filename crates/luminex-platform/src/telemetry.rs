@@ -1,6 +1,7 @@
 use crate::{PlatformError, PlatformResult};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+#[cfg(any(test, feature = "test-fakes"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -55,6 +56,7 @@ pub trait TelemetryProbe: Send + Sync {
 // Fake Implementation for Unit & Integration Testing
 // ---------------------------------------------------------------------------
 
+#[cfg(any(test, feature = "test-fakes"))]
 pub struct FakeTelemetryProbe {
     pub cpu_usage: Mutex<f32>,
     pub ram_used: Mutex<u64>,
@@ -67,6 +69,7 @@ pub struct FakeTelemetryProbe {
     pub fail_thermals: AtomicBool,
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl FakeTelemetryProbe {
     pub fn new() -> Self {
         Self {
@@ -95,12 +98,14 @@ impl FakeTelemetryProbe {
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl Default for FakeTelemetryProbe {
     fn default() -> Self {
         Self::new()
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 #[async_trait::async_trait]
 impl TelemetryProbe for FakeTelemetryProbe {
     async fn sample_cpu_memory(&self) -> PlatformResult<CpuMemoryMetrics> {

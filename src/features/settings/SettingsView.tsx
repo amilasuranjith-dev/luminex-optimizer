@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import React, { useEffect, useState } from "react";
 import { useSettingsStore } from "../../store/settingsStore";
 import { Badge } from "../../components/ui/Badge";
@@ -13,7 +14,7 @@ import {
 import type { ModuleHealth } from "../../bindings/ModuleHealth";
 
 export const SettingsView: React.FC = () => {
-  const { settings, loading, loadSettings, updateSetting } = useSettingsStore();
+  const { settings, loading, loadSettings, updateSetting } = useSettingsStore(useShallow((s) => ({ settings: s.settings, loading: s.loading, loadSettings: s.loadSettings, updateSetting: s.updateSetting })));
 
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [memoryBytes, setMemoryBytes] = useState<number>(24 * 1024 * 1024);
@@ -247,6 +248,7 @@ export const SettingsView: React.FC = () => {
                 <Bug className="w-4 h-4" />
                 <span>Supervisor Health Check</span>
               </div>
+              {import.meta.env.DEV && (<>
               <div className="flex items-center justify-between p-2.5 rounded-lg border border-emerald-500/15 bg-[#0a101a] text-xs">
                 <span className="text-luminex-textMuted">Dummy task status</span>
                 <Badge variant={healthBadge.variant}>{healthBadge.text}</Badge>
@@ -272,6 +274,7 @@ export const SettingsView: React.FC = () => {
               {faultStatus && (
                 <p className="text-[11px] text-[#00ff88] numeric">{faultStatus}</p>
               )}
+              </>)}
             </div>
           </div>
         )}

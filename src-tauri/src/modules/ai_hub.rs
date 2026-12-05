@@ -3,11 +3,13 @@ use crate::core::module::{LuminexModule, ModuleContext, ModuleHealth};
 use crate::storage::db::{AppDb, ClaudeKeyRow, ClaudeKeyUpsert};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio_util::sync::CancellationToken;
 use ts_rs::TS;
+use url::Url;
 
 pub const DEFAULT_BUDGET_USD: f64 = 0.50;
 pub const DEFAULT_CLAUDE_BASE_URL: &str = "https://api.ai.kodekloud.com";
@@ -134,6 +136,8 @@ impl ReqwestQuotaClient {
     pub fn new() -> AppResult<Self> {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(HTTP_TIMEOUT_SECS))
+            // Never follow redirects: x-api-key must not be re-sent to any other origin (F-02).
+            .redirect(reqwest::redirect::Policy::none())
             .user_agent("LuminexOptimizer/3.0")
             .build()
             .map_err(|e| AppError::Internal(format!("Failed to initialize HTTP client: {}", e)))?;
@@ -188,8 +192,7 @@ impl QuotaHttpClient for ReqwestQuotaClient {
             .and_then(|v| v.to_str().ok())
             .map(|s| s.to_string());
 
-        let body_text = response.text().await.unwrap_or_default();
-        let body_snippet: String = body_text.chars().take(200).collect();
+        let body_snippet = read_capped_snippet(response).await;
 
         Ok(RawQuotaResponse {
             status_code,
@@ -197,6 +200,33 @@ impl QuotaHttpClient for ReqwestQuotaClient {
             body_snippet,
         })
     }
+}
+
+/// Upper bound on bytes read from any remote response body (F-11).
+const MAX_RESPONSE_BYTES: usize = 4096;
+const MAX_SNIPPET_CHARS: usize = 200;
+
+/// Appends `chunk` to `buf` without letting `buf` grow past `cap` bytes.
+fn append_capped(buf: &mut Vec<u8>, chunk: &[u8], cap: usize) {
+    let take = cap.saturating_sub(buf.len()).min(chunk.len());
+    if let Some(slice) = chunk.get(..take) {
+        buf.extend_from_slice(slice);
+    }
+}
+
+/// Reads at most `MAX_RESPONSE_BYTES` of a response body and returns a short text snippet.
+async fn read_capped_snippet(mut response: reqwest::Response) -> String {
+    let mut buf: Vec<u8> = Vec::with_capacity(MAX_RESPONSE_BYTES);
+    while buf.len() < MAX_RESPONSE_BYTES {
+        match response.chunk().await {
+            Ok(Some(chunk)) => append_capped(&mut buf, &chunk, MAX_RESPONSE_BYTES),
+            _ => break,
+        }
+    }
+    String::from_utf8_lossy(&buf)
+        .chars()
+        .take(MAX_SNIPPET_CHARS)
+        .collect()
 }
 
 pub fn mask_api_key(key: &str) -> String {
@@ -211,7 +241,7 @@ pub fn mask_api_key(key: &str) -> String {
 }
 
 pub fn validate_base_url(raw: &str) -> AppResult<String> {
-    let trimmed = raw.trim().trim_end_matches('/');
+    let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err(AppError::Validation("Base URL cannot be empty".to_string()));
     }
@@ -220,15 +250,82 @@ pub fn validate_base_url(raw: &str) -> AppResult<String> {
             "Base URL contains invalid whitespace or control characters".to_string(),
         ));
     }
-    let allowed = trimmed.starts_with("https://")
-        || trimmed.starts_with("http://localhost")
-        || trimmed.starts_with("http://127.0.0.1");
-    if !allowed {
+    // Parse as a real URL: prefix checks like starts_with("http://localhost") accepted
+    // "http://localhost.attacker.tld" and "http://localhost:8080@attacker.tld" (F-01).
+    let url = Url::parse(trimmed)
+        .map_err(|_| AppError::Validation("Base URL is not a valid absolute URL".to_string()))?;
+    if !url.username().is_empty() || url.password().is_some() {
         return Err(AppError::Validation(
-            "Base URL must use https:// (or http://localhost for local proxy)".to_string(),
+            "Base URL must not embed credentials (user:pass@)".to_string(),
         ));
     }
-    Ok(trimmed.to_string())
+    if url.query().is_some() || url.fragment().is_some() {
+        return Err(AppError::Validation(
+            "Base URL must not contain a query string or fragment".to_string(),
+        ));
+    }
+    let host = url.host_str().unwrap_or_default();
+    let allowed = match url.scheme() {
+        "https" => !host.is_empty(),
+        "http" => host == "localhost" || host == "127.0.0.1",
+        _ => false,
+    };
+    if !allowed {
+        return Err(AppError::Validation(
+            "Base URL must use https://, or http:// only for localhost or 127.0.0.1".to_string(),
+        ));
+    }
+    Ok(url.as_str().trim_end_matches('/').to_string())
+}
+
+/// Returns the healthiest key using only verified probe results (F-08).
+///
+/// Keys that were never probed, or that have no finite remaining percentage, are ignored, so a
+/// default value can never outrank a measured one. Exhausted and invalid keys are excluded.
+pub fn pick_healthiest_profile(profiles: &[ClaudeKeyProfile]) -> Option<&ClaudeKeyProfile> {
+    profiles
+        .iter()
+        .filter_map(
+            |p| match (p.last_checked_ms, p.last_remaining_pct, &p.last_status) {
+                (Some(_), Some(pct), ClaudeKeyStatus::Healthy | ClaudeKeyStatus::Warning)
+                    if pct.is_finite() =>
+                {
+                    Some((pct, p))
+                }
+                _ => None,
+            },
+        )
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, p)| p)
+}
+
+/// Writes `original` to a backup that never overwrites an existing file (F-09).
+/// The first backup is `settings.json.bak`; later ones get a unique suffix.
+fn create_unique_backup(settings_path: &Path, original: &[u8]) -> AppResult<PathBuf> {
+    let primary = settings_path.with_extension("json.bak");
+    for attempt in 0u32..100 {
+        let candidate = if attempt == 0 {
+            primary.clone()
+        } else {
+            settings_path.with_extension(format!("json.{}-{}.bak", now_ms(), attempt))
+        };
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(mut file) => {
+                file.write_all(original)?;
+                file.sync_all()?;
+                return Ok(candidate);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(AppError::Internal(
+        "Could not allocate a unique settings backup name".to_string(),
+    ))
 }
 
 pub fn compute_quota_metrics(spend_usd: f64, budget_usd: f64) -> (f64, u64) {
@@ -318,8 +415,7 @@ pub fn write_claude_settings_atomic(
             ));
         }
 
-        let bak = settings_path.with_extension("json.bak");
-        std::fs::copy(settings_path, &bak)?;
+        let bak = create_unique_backup(settings_path, raw_content.as_bytes())?;
         backup_path = Some(bak);
         parsed
     } else {
@@ -358,9 +454,21 @@ pub fn write_claude_settings_atomic(
     );
 
     let serialized = serde_json::to_string_pretty(&root_value)?;
-    let tmp_path = settings_path.with_extension("json.tmp");
-    std::fs::write(&tmp_path, serialized)?;
-    std::fs::rename(&tmp_path, settings_path)?;
+    // Unique temp name per writer, fsynced before the atomic rename (F-10).
+    let tmp_path =
+        settings_path.with_extension(format!("json.{}.{}.tmp", std::process::id(), now_ms()));
+    {
+        let mut tmp = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_path)?;
+        tmp.write_all(serialized.as_bytes())?;
+        tmp.sync_all()?;
+    }
+    if let Err(e) = std::fs::rename(&tmp_path, settings_path) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(e.into());
+    }
 
     Ok(backup_path)
 }
@@ -761,24 +869,11 @@ impl AiHubModule {
             ));
         }
 
-        let best = profiles
-            .iter()
-            .filter(|p| {
-                p.last_status != ClaudeKeyStatus::Exhausted
-                    && p.last_status != ClaudeKeyStatus::Invalid
-            })
-            .max_by(|a, b| {
-                let a_pct = a.last_remaining_pct.unwrap_or(50.0);
-                let b_pct = b.last_remaining_pct.unwrap_or(50.0);
-                a_pct
-                    .partial_cmp(&b_pct)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .ok_or_else(|| {
-                AppError::Validation(
-                    "All configured Claude API keys are exhausted or invalid".to_string(),
-                )
-            })?;
+        let best = pick_healthiest_profile(&profiles).ok_or_else(|| {
+            AppError::Validation(
+                "No key has a verified healthy quota result. Run a quota check first.".to_string(),
+            )
+        })?;
 
         self.activate_key(&best.id).await
     }
@@ -1005,6 +1100,114 @@ mod tests {
         module.stop().await?;
         assert_eq!(module.health(), ModuleHealth::Disabled);
         assert!(module.list_keys().await.is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod hardening_regression_tests {
+    use super::*;
+
+    fn profile(
+        id: &str,
+        pct: Option<f64>,
+        status: ClaudeKeyStatus,
+        checked: Option<u64>,
+    ) -> ClaudeKeyProfile {
+        ClaudeKeyProfile {
+            id: id.to_string(),
+            label: id.to_string(),
+            account_email: String::new(),
+            base_url: String::new(),
+            api_key_masked: String::new(),
+            default_model: String::new(),
+            budget_usd: 0.5,
+            last_spend_usd: None,
+            last_remaining_pct: pct,
+            est_tokens_left: None,
+            last_status: status,
+            last_checked_ms: checked,
+            is_active: false,
+        }
+    }
+
+    #[test]
+    fn base_url_rejects_key_exfiltration_bypasses() {
+        for bad in [
+            "http://localhost.attacker.tld",
+            "http://localhost:8080@attacker.tld",
+            "http://127.0.0.1.nip.io",
+            "http://127.0.0.1@attacker.tld",
+            "http://attacker.tld",
+            "https://user:pw@api.example.com",
+            "https://api.example.com/?leak=1",
+            "https://api.example.com/#frag",
+            "ftp://api.example.com",
+            "localhost:8080",
+            "https://",
+        ] {
+            assert!(validate_base_url(bad).is_err(), "must reject {bad}");
+        }
+    }
+
+    #[test]
+    fn base_url_accepts_https_and_exact_loopback() {
+        assert_eq!(
+            validate_base_url("https://api.ai.kodekloud.com/")
+                .ok()
+                .as_deref(),
+            Some("https://api.ai.kodekloud.com")
+        );
+        assert_eq!(
+            validate_base_url("http://localhost:4000").ok().as_deref(),
+            Some("http://localhost:4000")
+        );
+        assert_eq!(
+            validate_base_url("http://127.0.0.1:8080/").ok().as_deref(),
+            Some("http://127.0.0.1:8080")
+        );
+    }
+
+    #[test]
+    fn auto_switch_ignores_unprobed_keys_and_prefers_verified_healthy() {
+        let unprobed = profile("unprobed", None, ClaudeKeyStatus::Unknown, None);
+        let low = profile("low", Some(40.0), ClaudeKeyStatus::Healthy, Some(1));
+        let high = profile("high", Some(70.0), ClaudeKeyStatus::Warning, Some(2));
+        let exhausted = profile("exhausted", Some(95.0), ClaudeKeyStatus::Exhausted, Some(3));
+        let all = vec![unprobed.clone(), low, high, exhausted.clone()];
+        assert_eq!(
+            pick_healthiest_profile(&all).map(|p| p.id.as_str()),
+            Some("high")
+        );
+
+        assert!(pick_healthiest_profile(&[unprobed]).is_none());
+        assert!(pick_healthiest_profile(&[exhausted]).is_none());
+    }
+
+    #[test]
+    fn capped_append_never_exceeds_cap() {
+        let mut buf = Vec::new();
+        for _ in 0..10 {
+            append_capped(&mut buf, &[b'x'; 1000], MAX_RESPONSE_BYTES);
+        }
+        assert_eq!(buf.len(), MAX_RESPONSE_BYTES);
+    }
+
+    #[test]
+    fn backup_never_clobbers_an_existing_backup() -> AppResult<()> {
+        let dir = std::env::temp_dir().join(format!("luminex_bak_{}", now_ms()));
+        std::fs::create_dir_all(&dir)?;
+        let settings = dir.join("settings.json");
+        std::fs::write(&settings, "{}")?;
+        let primary = settings.with_extension("json.bak");
+        std::fs::write(&primary, "ORIGINAL")?;
+
+        let created = create_unique_backup(&settings, b"{\"a\":1}")?;
+        assert_ne!(created, primary);
+        assert_eq!(std::fs::read_to_string(&primary)?, "ORIGINAL");
+        assert_eq!(std::fs::read_to_string(&created)?, "{\"a\":1}");
 
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())

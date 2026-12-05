@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import React, { useEffect, useState } from "react";
 import { useCleanerStore } from "../../store/cleanerStore";
 import { useSettingsStore } from "../../store/settingsStore";
@@ -82,9 +83,9 @@ export const CleanerView: React.FC = () => {
     executeClean,
     fetchAuditHistory,
     clearReport,
-  } = useCleanerStore();
+  } = useCleanerStore(useShallow((s) => ({ selectedCategories: s.selectedCategories, isScanning: s.isScanning, scanError: s.scanError, previewPlan: s.previewPlan, selectedPaths: s.selectedPaths, dryRun: s.dryRun, isExecuting: s.isExecuting, executeError: s.executeError, lastReport: s.lastReport, auditHistory: s.auditHistory, loadingAudit: s.loadingAudit, toggleCategory: s.toggleCategory, togglePathSelection: s.togglePathSelection, selectAllPaths: s.selectAllPaths, setDryRun: s.setDryRun, scanSelectedCategories: s.scanSelectedCategories, executeClean: s.executeClean, fetchAuditHistory: s.fetchAuditHistory, clearReport: s.clearReport })));
 
-  const { settings, updateSetting } = useSettingsStore();
+  const { settings, updateSetting } = useSettingsStore(useShallow((s) => ({ settings: s.settings, updateSetting: s.updateSetting })));
   const isEnabled = settings.enable_cleaner;
 
   const [showConfirmModal, setShowConfirmModal] = useState(false);

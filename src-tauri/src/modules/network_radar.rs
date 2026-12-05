@@ -1,8 +1,8 @@
 use crate::core::error::AppResult;
 use crate::core::module::{LuminexModule, ModuleContext, ModuleHealth};
-use luminex_platform::{
-    AdapterClass, FakeNetworkProbe, NetworkProbe, RawAdapterSample, WindowsNetworkProbe,
-};
+#[cfg(test)]
+use luminex_platform::FakeNetworkProbe;
+use luminex_platform::{AdapterClass, NetworkProbe, RawAdapterSample, WindowsNetworkProbe};
 use parking_lot::Mutex as SyncMutex;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
@@ -66,6 +66,7 @@ impl NetworkRadarModule {
         }
     }
 
+    #[cfg(test)]
     pub fn for_test() -> Self {
         Self::with_probe(Arc::new(FakeNetworkProbe::new()))
     }

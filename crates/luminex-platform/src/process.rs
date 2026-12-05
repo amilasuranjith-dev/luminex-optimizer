@@ -1,8 +1,10 @@
 use crate::{PlatformError, PlatformResult};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+#[cfg(any(test, feature = "test-fakes"))]
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr};
+#[cfg(any(test, feature = "test-fakes"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -126,6 +128,94 @@ pub fn redact_command_line(cmd: &str) -> String {
     sanitized.join(" ")
 }
 
+/// Verifies that the live creation time of a PID matches the creation time captured at preview.
+///
+/// Fails closed: if either value is unknown (`0`), the identity cannot be proven and the action
+/// is refused, so a PID that was reused or unreadable is never acted upon (F-04).
+pub fn verify_pid_identity(
+    expected_create_time_ms: u64,
+    actual_create_time_ms: u64,
+) -> Result<(), PlatformError> {
+    if expected_create_time_ms == 0 || actual_create_time_ms == 0 {
+        return Err(PlatformError::IdentityUnverified);
+    }
+    if actual_create_time_ms.abs_diff(expected_create_time_ms) > 100 {
+        return Err(PlatformError::PidReused);
+    }
+    Ok(())
+}
+
+/// A direct child captured for tree termination, with its identity snapshot.
+#[cfg(target_os = "windows")]
+struct ChildTarget {
+    pid: u32,
+    create_time_ms: u64,
+}
+
+/// Collects direct children of `parent_pid` that are not protected and whose identity is known.
+#[cfg(target_os = "windows")]
+fn collect_child_targets(parent_pid: u32) -> PlatformResult<Vec<ChildTarget>> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+
+    // SAFETY: CreateToolhelp32Snapshot takes plain flag values and returns an owned snapshot
+    // handle or an error. The handle is closed exactly once below.
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }.map_err(|e| {
+        PlatformError::Win32 {
+            code: e.code().0 as u32,
+            message: format!("Failed to create toolhelp snapshot: {}", e),
+        }
+    })?;
+
+    let mut entry = PROCESSENTRY32W {
+        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+        ..Default::default()
+    };
+    let mut candidates: Vec<(u32, String)> = Vec::new();
+    // SAFETY: snapshot is a valid handle and dwSize is set to size_of::<PROCESSENTRY32W>() as the
+    // API requires; entry is a valid &mut for each call.
+    if unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok() {
+        loop {
+            if entry.th32ParentProcessID == parent_pid {
+                // szExeFile is NUL-terminated UTF-16; iterate without indexing.
+                let wide: Vec<u16> = entry
+                    .szExeFile
+                    .iter()
+                    .take_while(|c| **c != 0)
+                    .copied()
+                    .collect();
+                candidates.push((entry.th32ProcessID, String::from_utf16_lossy(&wide)));
+            }
+            // SAFETY: same invariants as Process32FirstW above.
+            if unsafe { Process32NextW(snapshot, &mut entry) }.is_err() {
+                break;
+            }
+        }
+    }
+    // SAFETY: snapshot is open and this is its only close.
+    let _ = unsafe { CloseHandle(snapshot) };
+
+    let mut targets = Vec::new();
+    for (pid, name) in candidates {
+        if check_protected_process(pid, &name).is_err() {
+            continue;
+        }
+        let (create_time_ms, _, _) = WindowsProcessProbe::get_process_create_time_and_memory(pid);
+        if create_time_ms == 0 {
+            // Identity unknown: never terminate a child we cannot re-identify later.
+            continue;
+        }
+        targets.push(ChildTarget {
+            pid,
+            create_time_ms,
+        });
+    }
+    Ok(targets)
+}
+
 /// Checks whether a target process is on the protected system deny-list.
 pub fn check_protected_process(pid: u32, name: &str) -> Result<(), PlatformError> {
     if pid == 0 {
@@ -238,6 +328,7 @@ impl WindowsProcessProbe {
             return (0, 0, "System".to_string());
         }
 
+        // SAFETY: OpenProcess takes plain integer arguments and returns an owned handle or an error; every success path closes that handle exactly once.
         let handle = match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
             Ok(h) => h,
             Err(_) => return (0, 0, String::new()),
@@ -248,6 +339,7 @@ impl WindowsProcessProbe {
         let mut kernel_time = FILETIME::default();
         let mut user_time = FILETIME::default();
 
+        // SAFETY: handle is a live process handle opened above and not yet closed; out-parameters are initialised locals valid for the duration of the call.
         let create_time_ms = if unsafe {
             GetProcessTimes(
                 handle,
@@ -271,6 +363,7 @@ impl WindowsProcessProbe {
         let mut mem_counters = PROCESS_MEMORY_COUNTERS::default();
         let mem_size = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
         let mem_bytes =
+            // SAFETY: handle is a live process handle opened above and not yet closed; out-parameters are initialised locals valid for the duration of the call.
             if unsafe { GetProcessMemoryInfo(handle, &mut mem_counters, mem_size) }.is_ok() {
                 mem_counters.WorkingSetSize as u64
             } else {
@@ -279,6 +372,7 @@ impl WindowsProcessProbe {
 
         let mut path_buf = [0u16; 1024];
         let mut path_len = path_buf.len() as u32;
+        // SAFETY: path_buf holds 1024 UTF-16 units and path_len is initialised to that capacity; the API writes at most that many, and only path_len units are read.
         let image_path = if unsafe {
             QueryFullProcessImageNameW(
                 handle,
@@ -289,15 +383,13 @@ impl WindowsProcessProbe {
         }
         .is_ok()
         {
-            let slice = match path_buf.get(..path_len as usize) {
-                Some(s) => s,
-                None => &path_buf[..],
-            };
+            let slice: &[u16] = path_buf.get(..path_len as usize).unwrap_or(&[]);
             String::from_utf16_lossy(slice)
         } else {
             String::new()
         };
 
+        // SAFETY: The handle is owned by this scope and is closed exactly once; it is not used after this call.
         let _ = unsafe { CloseHandle(handle) };
 
         (create_time_ms, mem_bytes, image_path)
@@ -334,6 +426,7 @@ impl ProcessProbe for WindowsProcessProbe {
             // 1. IPv4 TCP
             {
                 let mut size = 0u32;
+                // SAFETY: Two-call sizing: the API writes size, and buf is allocated to exactly that size. Row reads are bounded by an entry count derived from buf.len(), and use read_unaligned.
                 let _ = unsafe {
                     GetExtendedTcpTable(
                         None,
@@ -348,6 +441,7 @@ impl ProcessProbe for WindowsProcessProbe {
                 let mut retries = 0;
                 while retries < 5 {
                     let mut buf = vec![0u8; size as usize];
+                    // SAFETY: Two-call sizing: the API writes size, and buf is allocated to exactly that size. Row reads are bounded by an entry count derived from buf.len(), and use read_unaligned.
                     let ret = unsafe {
                         GetExtendedTcpTable(
                             Some(buf.as_mut_ptr() as *mut _),
@@ -374,6 +468,7 @@ impl ProcessProbe for WindowsProcessProbe {
                             for i in 0..safe_entries {
                                 let offset = header_size + i * row_size;
                                 if offset + row_size <= buf.len() {
+                                    // SAFETY: The pointer is in bounds: offset + size_of::<Row>() <= buf.len() is checked immediately above, and read_unaligned tolerates the u8 buffer's 1-byte alignment.
                                     let row: MIB_TCPROW_OWNER_PID = unsafe {
                                         std::ptr::read_unaligned(
                                             buf.as_ptr().add(offset) as *const _
@@ -418,6 +513,7 @@ impl ProcessProbe for WindowsProcessProbe {
             // 2. IPv4 UDP
             {
                 let mut size = 0u32;
+                // SAFETY: Two-call sizing: the API writes size, and buf is allocated to exactly that size. Row reads are bounded by an entry count derived from buf.len(), and use read_unaligned.
                 let _ = unsafe {
                     GetExtendedUdpTable(
                         None,
@@ -432,6 +528,7 @@ impl ProcessProbe for WindowsProcessProbe {
                 let mut retries = 0;
                 while retries < 5 {
                     let mut buf = vec![0u8; size as usize];
+                    // SAFETY: Two-call sizing: the API writes size, and buf is allocated to exactly that size. Row reads are bounded by an entry count derived from buf.len(), and use read_unaligned.
                     let ret = unsafe {
                         GetExtendedUdpTable(
                             Some(buf.as_mut_ptr() as *mut _),
@@ -458,6 +555,7 @@ impl ProcessProbe for WindowsProcessProbe {
                             for i in 0..safe_entries {
                                 let offset = header_size + i * row_size;
                                 if offset + row_size <= buf.len() {
+                                    // SAFETY: The pointer is in bounds: offset + size_of::<Row>() <= buf.len() is checked immediately above, and read_unaligned tolerates the u8 buffer's 1-byte alignment.
                                     let row: MIB_UDPROW_OWNER_PID = unsafe {
                                         std::ptr::read_unaligned(
                                             buf.as_ptr().add(offset) as *const _
@@ -498,6 +596,7 @@ impl ProcessProbe for WindowsProcessProbe {
             // 3. IPv6 TCP
             {
                 let mut size = 0u32;
+                // SAFETY: Two-call sizing: the API writes size, and buf is allocated to exactly that size. Row reads are bounded by an entry count derived from buf.len(), and use read_unaligned.
                 let _ = unsafe {
                     GetExtendedTcpTable(
                         None,
@@ -512,6 +611,7 @@ impl ProcessProbe for WindowsProcessProbe {
                 let mut retries = 0;
                 while retries < 5 {
                     let mut buf = vec![0u8; size as usize];
+                    // SAFETY: Two-call sizing: the API writes size, and buf is allocated to exactly that size. Row reads are bounded by an entry count derived from buf.len(), and use read_unaligned.
                     let ret = unsafe {
                         GetExtendedTcpTable(
                             Some(buf.as_mut_ptr() as *mut _),
@@ -538,6 +638,7 @@ impl ProcessProbe for WindowsProcessProbe {
                             for i in 0..safe_entries {
                                 let offset = header_size + i * row_size;
                                 if offset + row_size <= buf.len() {
+                                    // SAFETY: The pointer is in bounds: offset + size_of::<Row>() <= buf.len() is checked immediately above, and read_unaligned tolerates the u8 buffer's 1-byte alignment.
                                     let row: MIB_TCP6ROW_OWNER_PID = unsafe {
                                         std::ptr::read_unaligned(
                                             buf.as_ptr().add(offset) as *const _
@@ -580,6 +681,7 @@ impl ProcessProbe for WindowsProcessProbe {
             // 4. IPv6 UDP
             {
                 let mut size = 0u32;
+                // SAFETY: Two-call sizing: the API writes size, and buf is allocated to exactly that size. Row reads are bounded by an entry count derived from buf.len(), and use read_unaligned.
                 let _ = unsafe {
                     GetExtendedUdpTable(
                         None,
@@ -594,6 +696,7 @@ impl ProcessProbe for WindowsProcessProbe {
                 let mut retries = 0;
                 while retries < 5 {
                     let mut buf = vec![0u8; size as usize];
+                    // SAFETY: Two-call sizing: the API writes size, and buf is allocated to exactly that size. Row reads are bounded by an entry count derived from buf.len(), and use read_unaligned.
                     let ret = unsafe {
                         GetExtendedUdpTable(
                             Some(buf.as_mut_ptr() as *mut _),
@@ -620,6 +723,7 @@ impl ProcessProbe for WindowsProcessProbe {
                             for i in 0..safe_entries {
                                 let offset = header_size + i * row_size;
                                 if offset + row_size <= buf.len() {
+                                    // SAFETY: The pointer is in bounds: offset + size_of::<Row>() <= buf.len() is checked immediately above, and read_unaligned tolerates the u8 buffer's 1-byte alignment.
                                     let row: MIB_UDP6ROW_OWNER_PID = unsafe {
                                         std::ptr::read_unaligned(
                                             buf.as_ptr().add(offset) as *const _
@@ -744,10 +848,6 @@ impl ProcessProbe for WindowsProcessProbe {
         {
             use std::time::Duration;
             use windows::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM, WPARAM};
-            use windows::Win32::System::Diagnostics::ToolHelp::{
-                CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-                TH32CS_SNAPPROCESS,
-            };
             use windows::Win32::System::Threading::{
                 GetExitCodeProcess, OpenProcess, TerminateProcess,
                 PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
@@ -760,48 +860,21 @@ impl ProcessProbe for WindowsProcessProbe {
             let proc_info = self.get_process_details(pid).await?;
             check_protected_process(pid, &proc_info.name)?;
 
-            // 2. PID-reuse check: verify OS creation timestamp
-            if expected_create_time_ms > 0 && proc_info.create_time_ms > 0 {
-                let diff = proc_info.create_time_ms.abs_diff(expected_create_time_ms);
-                if diff > 100 {
-                    return Err(PlatformError::PidReused);
-                }
-            }
+            // 2. PID-reuse check: fail closed when either creation time is unknown (F-04)
+            verify_pid_identity(expected_create_time_ms, proc_info.create_time_ms)?;
 
             tokio::task::spawn_blocking(move || {
-                // If tree termination requested, find all children first
-                let mut children_pids = Vec::new();
-                if tree {
-                    let snapshot = match unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }
-                    {
-                        Ok(s) => s,
-                        Err(e) => {
-                            return Err(PlatformError::Win32 {
-                                code: e.code().0 as u32,
-                                message: format!("Failed to create toolhelp snapshot: {}", e),
-                            })
-                        }
-                    };
+                // Snapshot direct children before the parent can exit, keeping their creation
+                // times so each can be identity-checked again before it is terminated.
+                let children = if tree {
+                    collect_child_targets(pid)?
+                } else {
+                    Vec::new()
+                };
 
-                    let mut entry = PROCESSENTRY32W {
-                        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
-                        ..Default::default()
-                    };
-
-                    if unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok() {
-                        loop {
-                            if entry.th32ParentProcessID == pid {
-                                children_pids.push(entry.th32ProcessID);
-                            }
-                            if unsafe { Process32NextW(snapshot, &mut entry) }.is_err() {
-                                break;
-                            }
-                        }
-                    }
-                    let _ = unsafe { CloseHandle(snapshot) };
-                }
-
-                // 3. Termination ladder on target
+                // 3. Termination ladder on target.
+                // SAFETY: OpenProcess only reads plain integer arguments and returns an owned
+                // handle or an error. The handle is closed exactly once on every path below.
                 let handle = match unsafe {
                     OpenProcess(
                         PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
@@ -819,54 +892,82 @@ impl ProcessProbe for WindowsProcessProbe {
                 };
 
                 // Graceful stage: post WM_CLOSE if not force
+                let mut exited_gracefully = false;
                 if !force {
+                    // SAFETY: enum_windows_proc is a valid `extern "system"` callback with the
+                    // exact signature EnumWindows requires. The pid is passed by value in LPARAM,
+                    // so no pointer outlives this call.
+                    // SAFETY: The callback signature matches EnumWindows; the pid is a plain integer passed by value through LPARAM, and hwnd is supplied by the OS.
                     unsafe extern "system" fn enum_windows_proc(
                         hwnd: HWND,
                         lparam: LPARAM,
                     ) -> BOOL {
                         let target_pid = lparam.0 as u32;
                         let mut process_id = 0u32;
-                        let _ = GetWindowThreadProcessId(hwnd, Some(&mut process_id));
+                        // SAFETY: hwnd is supplied by EnumWindows; process_id is a valid &mut u32
+                        // for the duration of the call.
+                        let _ = unsafe { GetWindowThreadProcessId(hwnd, Some(&mut process_id)) };
                         if process_id == target_pid {
-                            let _ = PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
+                            // SAFETY: PostMessageW only queues a message to a live window handle.
+                            let _ = unsafe { PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0)) };
                         }
                         BOOL(1)
                     }
 
+                    // SAFETY: the callback above is 'static and the LPARAM holds a plain u32.
                     let _ = unsafe { EnumWindows(Some(enum_windows_proc), LPARAM(pid as isize)) };
 
                     // Wait up to 1.5 seconds checking if process exits
                     for _ in 0..15 {
                         std::thread::sleep(Duration::from_millis(100));
                         let mut exit_code = 0u32;
+                        // SAFETY: `handle` is open (closed only after this loop); exit_code is a
+                        // valid &mut u32 for the duration of the call.
                         if unsafe { GetExitCodeProcess(handle, &mut exit_code) }.is_ok()
                             && exit_code != 259
                         {
                             // STILL_ACTIVE = 259
-                            let _ = unsafe { CloseHandle(handle) };
-                            return Ok(());
+                            exited_gracefully = true;
+                            break;
                         }
                     }
                 }
 
-                // Forced stage: TerminateProcess
-                let term_result = unsafe { TerminateProcess(handle, 1) };
-                let _ = unsafe { CloseHandle(handle) };
-
-                if term_result.is_err() {
-                    return Err(PlatformError::Win32 {
-                        code: 1,
-                        message: "Failed to terminate process".to_string(),
-                    });
+                // Forced stage: TerminateProcess (only if the graceful stage did not finish it)
+                if !exited_gracefully {
+                    // SAFETY: `handle` was opened with PROCESS_TERMINATE and is still open.
+                    let term_result = unsafe { TerminateProcess(handle, 1) };
+                    if term_result.is_err() {
+                        // SAFETY: handle is open and owned by this closure; closed once here.
+                        let _ = unsafe { CloseHandle(handle) };
+                        return Err(PlatformError::Win32 {
+                            code: 1,
+                            message: "Failed to terminate process".to_string(),
+                        });
+                    }
                 }
 
-                // Terminate child processes if requested
+                // SAFETY: handle is open, owned by this closure, and this is its only close.
+                let _ = unsafe { CloseHandle(handle) };
+
+                // Children are terminated on BOTH the graceful and forced paths (F-03).
+                // Each child is identity-checked again immediately before termination (F-04).
                 if tree {
-                    for child_pid in children_pids {
+                    for child in children {
+                        let live_ct =
+                            WindowsProcessProbe::get_process_create_time_and_memory(child.pid).0;
+                        if verify_pid_identity(child.create_time_ms, live_ct).is_err() {
+                            continue;
+                        }
+                        // SAFETY: OpenProcess returns an owned handle or an error; it is closed
+                        // immediately after TerminateProcess on the same handle.
                         if let Ok(child_handle) =
-                            unsafe { OpenProcess(PROCESS_TERMINATE, false, child_pid) }
+                            // SAFETY: OpenProcess takes plain integer arguments and returns an owned handle or an error; every success path closes that handle exactly once.
+                            unsafe { OpenProcess(PROCESS_TERMINATE, false, child.pid) }
                         {
+                            // SAFETY: child_handle was opened with PROCESS_TERMINATE just above.
                             let _ = unsafe { TerminateProcess(child_handle, 1) };
+                            // SAFETY: child_handle is open and closed exactly once here.
                             let _ = unsafe { CloseHandle(child_handle) };
                         }
                     }
@@ -914,6 +1015,7 @@ impl WindowsProcessProbe {
 // Fake Implementation for Unit & Integration Testing
 // ---------------------------------------------------------------------------
 
+#[cfg(any(test, feature = "test-fakes"))]
 pub struct FakeProcessProbe {
     pub sockets: Mutex<Vec<SocketEntry>>,
     pub processes: Mutex<HashMap<u32, ProcessDetails>>,
@@ -921,6 +1023,7 @@ pub struct FakeProcessProbe {
     pub killed_pids: Mutex<Vec<u32>>,
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl FakeProcessProbe {
     pub fn new() -> Self {
         let mut processes = HashMap::new();
@@ -996,12 +1099,14 @@ impl FakeProcessProbe {
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl Default for FakeProcessProbe {
     fn default() -> Self {
         Self::new()
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 #[async_trait::async_trait]
 impl ProcessProbe for FakeProcessProbe {
     async fn get_sockets(&self) -> PlatformResult<Vec<SocketEntry>> {
@@ -1160,5 +1265,40 @@ mod tests {
     #[test]
     fn export_bindings_killexecutionresult() {
         let _ = <KillExecutionResult as ts_rs::TS>::export_all();
+    }
+}
+
+#[cfg(test)]
+mod pid_identity_regression_tests {
+    use super::*;
+
+    #[test]
+    fn matching_creation_time_is_accepted() {
+        assert!(verify_pid_identity(1_700_000_000_000, 1_700_000_000_050).is_ok());
+    }
+
+    #[test]
+    fn reused_pid_with_different_creation_time_is_refused() {
+        assert!(matches!(
+            verify_pid_identity(1_700_000_000_000, 1_700_000_900_000),
+            Err(PlatformError::PidReused)
+        ));
+    }
+
+    #[test]
+    fn unknown_live_creation_time_fails_closed() {
+        // F-04: previously the guard was skipped when the live creation time was 0.
+        assert!(matches!(
+            verify_pid_identity(1_700_000_000_000, 0),
+            Err(PlatformError::IdentityUnverified)
+        ));
+    }
+
+    #[test]
+    fn unknown_expected_creation_time_fails_closed() {
+        assert!(matches!(
+            verify_pid_identity(0, 1_700_000_000_000),
+            Err(PlatformError::IdentityUnverified)
+        ));
     }
 }

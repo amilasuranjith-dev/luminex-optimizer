@@ -27,7 +27,7 @@ async-trait = "0.1"
 parking_lot = "0.12"
 windows = { version = "0.58" }
 ts-rs = { version = "10.1", features = ["serde-compat"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 luminex-platform = { path = "crates/luminex-platform" }
 
 [profile.release]

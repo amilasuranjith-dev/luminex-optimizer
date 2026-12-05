@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import React, { useEffect } from "react";
 import { usePartitionStore } from "../../store/partitionStore";
 import {
@@ -31,7 +32,7 @@ export const PartitionView: React.FC = () => {
     setTargetPartition,
     setRequestedSizeGb,
     runFeasibilitySimulation,
-  } = usePartitionStore();
+  } = usePartitionStore(useShallow((s) => ({ disks: s.disks, selectedDiskIndex: s.selectedDiskIndex, preflight: s.preflight, isLoading: s.isLoading, error: s.error, sourcePartition: s.sourcePartition, targetPartition: s.targetPartition, requestedSizeGb: s.requestedSizeGb, simulationResult: s.simulationResult, isSimulating: s.isSimulating, fetchLayoutsAndPreflight: s.fetchLayoutsAndPreflight, setSelectedDiskIndex: s.setSelectedDiskIndex, setSourcePartition: s.setSourcePartition, setTargetPartition: s.setTargetPartition, setRequestedSizeGb: s.setRequestedSizeGb, runFeasibilitySimulation: s.runFeasibilitySimulation })));
 
   useEffect(() => {
     fetchLayoutsAndPreflight();

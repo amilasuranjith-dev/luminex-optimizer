@@ -1,8 +1,8 @@
 use crate::core::error::AppResult;
 use crate::core::module::{LuminexModule, ModuleContext, ModuleHealth};
-use luminex_platform::{
-    FakeTelemetryProbe, TelemetryProbe, TelemetrySnapshot, WindowsTelemetryProbe,
-};
+#[cfg(test)]
+use luminex_platform::FakeTelemetryProbe;
+use luminex_platform::{TelemetryProbe, TelemetrySnapshot, WindowsTelemetryProbe};
 use parking_lot::Mutex as SyncMutex;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,6 +43,7 @@ impl TelemetryModule {
         }
     }
 
+    #[cfg(test)]
     pub fn for_test() -> Self {
         Self::with_probe(Arc::new(FakeTelemetryProbe::new()))
     }

@@ -2,6 +2,7 @@ use crate::{PlatformError, PlatformResult};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+#[cfg(any(test, feature = "test-fakes"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -105,6 +106,12 @@ pub fn is_path_protected(path: &Path) -> (bool, &'static str) {
         }
         if comp_lower == ".gnupg" {
             return (true, "GPG encryption keys and keyrings");
+        }
+        if comp_lower == ".claude" {
+            return (
+                true,
+                "Claude Code configuration (holds ANTHROPIC_AUTH_TOKEN)",
+            );
         }
         if comp_lower.starts_with(".env") {
             return (true, "Environment secrets file (.env)");
@@ -417,7 +424,17 @@ impl CleanerProbe for WindowsCleanerProbe {
         match res {
             Ok(_) => Ok(size),
             Err(e) => {
-                // If sharing violation or access denied (in-use file), skip gracefully
+                // A directory removal that fails after part of its tree was deleted must not be
+                // reported as "nothing removed": surface it so the audit records it accurately.
+                if meta.is_dir() && path.exists() {
+                    tracing::warn!("Partial deletion of {:?}: {}", path, e);
+                    return Err(PlatformError::PartialDeletion(format!(
+                        "{}: {}",
+                        path.display(),
+                        e
+                    )));
+                }
+                // Nothing was removed (in-use or locked file): skip gracefully
                 tracing::warn!("Skipping in-use or locked path {:?}: {}", path, e);
                 Ok(0)
             }
@@ -439,12 +456,14 @@ impl CleanerProbe for WindowsCleanerProbe {
 // Fake Implementation for Unit & Integration Testing
 // ---------------------------------------------------------------------------
 
+#[cfg(any(test, feature = "test-fakes"))]
 pub struct FakeCleanerProbe {
     pub candidates: Mutex<Vec<CleanCandidate>>,
     pub deleted_paths: Mutex<Vec<PathBuf>>,
     pub inject_error: AtomicBool,
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl FakeCleanerProbe {
     pub fn new() -> Self {
         let mock_candidates = vec![
@@ -482,12 +501,14 @@ impl FakeCleanerProbe {
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl Default for FakeCleanerProbe {
     fn default() -> Self {
         Self::new()
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 #[async_trait::async_trait]
 impl CleanerProbe for FakeCleanerProbe {
     async fn scan_category(&self, category: CleanCategory) -> PlatformResult<Vec<CleanCandidate>> {
@@ -616,5 +637,24 @@ mod tests {
     #[test]
     fn export_bindings_cleanerauditentry() {
         let _ = <CleanerAuditEntry as ts_rs::TS>::export_all();
+    }
+}
+
+#[cfg(test)]
+mod shield_regression_tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn claude_config_directory_is_shielded() {
+        let (prot, reason) = is_path_protected(Path::new(r"C:\Users\dev\.claude\settings.json"));
+        assert!(prot, "expected .claude to be protected");
+        assert!(reason.contains("Claude"));
+    }
+
+    #[test]
+    fn ordinary_cache_directory_is_not_shielded() {
+        let (prot, _) = is_path_protected(Path::new(r"C:\Users\dev\AppData\Local\Temp\cache"));
+        assert!(!prot);
     }
 }

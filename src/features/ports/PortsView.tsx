@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import React, { useEffect, useState, useMemo } from "react";
 import { usePortsStore, DEV_PORTS } from "../../store/portsStore";
 import { useSettingsStore } from "../../store/settingsStore";
@@ -44,9 +45,9 @@ export const PortsView: React.FC = () => {
     previewKill,
     closeKillModal,
     executeKill,
-  } = usePortsStore();
+  } = usePortsStore(useShallow((s) => ({ sockets: s.sockets, loading: s.loading, error: s.error, filter: s.filter, searchQuery: s.searchQuery, killPreview: s.killPreview, killLoading: s.killLoading, killError: s.killError, killSuccessMessage: s.killSuccessMessage, setFilter: s.setFilter, setSearchQuery: s.setSearchQuery, fetchSockets: s.fetchSockets, previewKill: s.previewKill, closeKillModal: s.closeKillModal, executeKill: s.executeKill })));
 
-  const { settings, updateSetting } = useSettingsStore();
+  const { settings, updateSetting } = useSettingsStore(useShallow((s) => ({ settings: s.settings, updateSetting: s.updateSetting })));
   const isEnabled = settings.enable_port_hunter;
 
   const [forceKill, setForceKill] = useState(false);

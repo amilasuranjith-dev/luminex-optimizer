@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import React, { useEffect, useState } from "react";
 import {
   BarChart3,
@@ -48,9 +49,9 @@ export const AnalyticsView: React.FC = () => {
     exportData,
     clearPruneResult,
     clearExportedContent,
-  } = useAnalyticsStore();
+  } = useAnalyticsStore(useShallow((s) => ({ summary: s.summary, networkTrends: s.networkTrends, cleanerTrends: s.cleanerTrends, systemTrends: s.systemTrends, timeRangeDays: s.timeRangeDays, isLoading: s.isLoading, error: s.error, isPruning: s.isPruning, pruneSuccessMessage: s.pruneSuccessMessage, exporting: s.exporting, exportedContent: s.exportedContent, exportFormat: s.exportFormat, fetchAnalytics: s.fetchAnalytics, setTimeRange: s.setTimeRange, pruneRetention: s.pruneRetention, exportData: s.exportData, clearPruneResult: s.clearPruneResult, clearExportedContent: s.clearExportedContent })));
 
-  const { settings, updateSetting } = useSettingsStore();
+  const { settings, updateSetting } = useSettingsStore(useShallow((s) => ({ settings: s.settings, updateSetting: s.updateSetting })));
   const [showPruneModal, setShowPruneModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);

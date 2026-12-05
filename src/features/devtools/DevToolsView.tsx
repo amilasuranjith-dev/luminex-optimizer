@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import React, { useEffect, useState } from "react";
 import { useDevToolsStore } from "../../store/devToolsStore";
 import { useSettingsStore } from "../../store/settingsStore";
@@ -67,9 +68,9 @@ export const DevToolsView: React.FC = () => {
     throttleStatus,
     loadingThrottle,
     fetchThrottleStatus,
-  } = useDevToolsStore();
+  } = useDevToolsStore(useShallow((s) => ({ activeSubTab: s.activeSubTab, setActiveSubTab: s.setActiveSubTab, modules: s.modules, scanningModules: s.scanningModules, cleaningModules: s.cleaningModules, modulesError: s.modulesError, selectedModules: s.selectedModules, dryRunModules: s.dryRunModules, lastSweepReport: s.lastSweepReport, scanNodeModules: s.scanNodeModules, toggleModuleSelection: s.toggleModuleSelection, selectAllModules: s.selectAllModules, setDryRunModules: s.setDryRunModules, cleanSelectedModules: s.cleanSelectedModules, pathReport: s.pathReport, loadingPath: s.loadingPath, pathError: s.pathError, applyingPath: s.applyingPath, pathSuccessMessage: s.pathSuccessMessage, diagnosePath: s.diagnosePath, applyPathClean: s.applyPathClean, rollbackPath: s.rollbackPath, hostsProfiles: s.hostsProfiles, hostsError: s.hostsError, fetchHostsProfiles: s.fetchHostsProfiles, toggleProfileActive: s.toggleProfileActive, addHostsRule: s.addHostsRule, removeHostsRule: s.removeHostsRule, addNewProfile: s.addNewProfile, throttleStatus: s.throttleStatus, loadingThrottle: s.loadingThrottle, fetchThrottleStatus: s.fetchThrottleStatus })));
 
-  const { settings, updateSetting } = useSettingsStore();
+  const { settings, updateSetting } = useSettingsStore(useShallow((s) => ({ settings: s.settings, updateSetting: s.updateSetting })));
   const isEnabled = settings.enable_dev_toolkit;
 
   const [stalenessDays, setStalenessDays] = useState(90);

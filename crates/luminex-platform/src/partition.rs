@@ -408,6 +408,7 @@ impl PartitionProvider for WindowsPartitionProvider {
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 /// Fake implementation for unit and fault-injection testing
 pub struct FakePartitionProvider {
     custom_layouts: Vec<DiskLayout>,
@@ -415,6 +416,7 @@ pub struct FakePartitionProvider {
     mock_battery_pct: Option<u8>,
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl FakePartitionProvider {
     pub fn new() -> Self {
         let partitions = vec![
@@ -522,12 +524,14 @@ impl FakePartitionProvider {
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl Default for FakePartitionProvider {
     fn default() -> Self {
         Self::new()
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl PartitionProvider for FakePartitionProvider {
     fn get_disk_layouts(&self) -> PlatformResult<Vec<DiskLayout>> {
         Ok(self.custom_layouts.clone())

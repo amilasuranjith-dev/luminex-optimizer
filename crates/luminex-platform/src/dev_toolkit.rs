@@ -478,6 +478,7 @@ impl DevToolkitProbe for WindowsDevToolkitProbe {
             let subkey = windows::core::w!("Environment");
             let mut hkey = HKEY::default();
 
+            // SAFETY: The registry handle is closed exactly once; buffers are sized by the preceding length query, and wide strings are NUL-terminated by construction.
             unsafe {
                 let status =
                     RegOpenKeyExW(HKEY_CURRENT_USER, subkey, 0, KEY_QUERY_VALUE, &mut hkey);
@@ -561,6 +562,7 @@ impl DevToolkitProbe for WindowsDevToolkitProbe {
             let subkey = windows::core::w!("Environment");
             let mut hkey = HKEY::default();
 
+            // SAFETY: The registry handle is closed exactly once; buffers are sized by the preceding length query, and wide strings are NUL-terminated by construction.
             unsafe {
                 let status = RegOpenKeyExW(HKEY_CURRENT_USER, subkey, 0, KEY_SET_VALUE, &mut hkey);
                 if status.is_err() {
@@ -695,12 +697,14 @@ impl DevToolkitProbe for WindowsDevToolkitProbe {
 // Fake Platform Implementation for Tests
 // ---------------------------------------------------------------------------
 
+#[cfg(any(test, feature = "test-fakes"))]
 pub struct FakeDevToolkitProbe {
     pub path_value: Mutex<String>,
     pub hosts_content: Mutex<String>,
     pub mock_candidates: Mutex<Vec<NodeModulesCandidate>>,
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl FakeDevToolkitProbe {
     pub fn new() -> Self {
         Self {
@@ -724,12 +728,14 @@ impl FakeDevToolkitProbe {
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl Default for FakeDevToolkitProbe {
     fn default() -> Self {
         Self::new()
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 #[async_trait::async_trait]
 impl DevToolkitProbe for FakeDevToolkitProbe {
     async fn scan_node_modules(

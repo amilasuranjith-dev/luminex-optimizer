@@ -1,6 +1,8 @@
 use crate::{PlatformError, PlatformResult};
+#[cfg(any(test, feature = "test-fakes"))]
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+#[cfg(any(test, feature = "test-fakes"))]
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -92,10 +94,12 @@ pub trait NetworkProbe: Send + Sync {
 // Fake Implementation for Testing
 // ---------------------------------------------------------------------------
 
+#[cfg(any(test, feature = "test-fakes"))]
 pub struct FakeNetworkProbe {
     adapters: Arc<Mutex<Vec<RawAdapterSample>>>,
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl FakeNetworkProbe {
     pub fn new() -> Self {
         Self {
@@ -118,12 +122,14 @@ impl FakeNetworkProbe {
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 impl Default for FakeNetworkProbe {
     fn default() -> Self {
         Self::new()
     }
 }
 
+#[cfg(any(test, feature = "test-fakes"))]
 #[async_trait::async_trait]
 impl NetworkProbe for FakeNetworkProbe {
     async fn sample_adapters(&self) -> PlatformResult<Vec<RawAdapterSample>> {
@@ -185,9 +191,11 @@ impl NetworkProbe for WindowsNetworkProbe {
                 let _guard = TableGuard(table_ptr);
 
                 let mut results = Vec::new();
+                // SAFETY: FFI call with plain-old-data arguments; the return value is checked by the caller and no pointer outlives this call.
                 let num_entries = unsafe { (*table_ptr).NumEntries } as usize;
 
                 for i in 0..num_entries {
+                    // SAFETY: FFI call with plain-old-data arguments; the return value is checked by the caller and no pointer outlives this call.
                     let row = unsafe { (*table_ptr).Table.as_ptr().add(i).read() };
 
                     // Parse Alias (WCHAR slice)

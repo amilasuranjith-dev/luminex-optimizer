@@ -36,6 +36,7 @@ pub async fn get_modules_health(
     Ok(state.supervisor.get_all_health().await)
 }
 
+#[cfg(debug_assertions)]
 #[tauri::command]
 pub fn trigger_fault_injection(state: State<AppState>) -> Result<(), IpcError> {
     state.dummy_module.trigger_fault();
@@ -67,12 +68,6 @@ pub fn get_telemetry_history(
 }
 
 #[tauri::command]
-pub fn set_telemetry_visibility(visible: bool, state: State<'_, AppState>) -> Result<(), IpcError> {
-    state.telemetry_module.set_visibility(visible);
-    Ok(())
-}
-
-#[tauri::command]
 pub fn get_network_snapshot(
     state: State<'_, AppState>,
 ) -> Result<Option<crate::modules::network_radar::NetworkSnapshot>, IpcError> {
@@ -87,13 +82,6 @@ pub fn get_network_history(
 }
 
 #[tauri::command]
-pub fn get_network_adapters(
-    state: State<'_, AppState>,
-) -> Result<Vec<luminex_platform::RawAdapterSample>, IpcError> {
-    Ok(state.network_module.get_adapters())
-}
-
-#[tauri::command]
 pub fn get_daily_network_usage(
     date: String,
     state: State<'_, AppState>,
@@ -102,13 +90,6 @@ pub fn get_daily_network_usage(
         .db
         .get_daily_network_usage(&date)
         .map_err(IpcError::from)
-}
-
-#[tauri::command]
-pub fn get_socket_table(
-    state: State<'_, AppState>,
-) -> Result<Vec<luminex_platform::SocketEntry>, IpcError> {
-    Ok(state.port_hunter_module.get_sockets())
 }
 
 #[tauri::command]

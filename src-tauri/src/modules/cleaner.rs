@@ -189,6 +189,19 @@ impl CleanerModule {
                             );
                         }
                     }
+                    Err(luminex_platform::PlatformError::PartialDeletion(detail)) => {
+                        // Some content was removed before the failure: record it as "partial",
+                        // never as a clean skip (F-12).
+                        tracing::warn!("Partial deletion of {:?}: {}", cand.path, detail);
+                        skipped_count = skipped_count.saturating_add(1);
+                        let _ = self.db.record_cleaner_audit(
+                            &format!("{:?}", cand.category),
+                            &cand.path,
+                            0,
+                            "partial",
+                            false,
+                        );
+                    }
                     Err(e) => {
                         tracing::warn!("Failed to delete path {:?}: {}", cand.path, e);
                         skipped_count = skipped_count.saturating_add(1);

@@ -31,3 +31,7 @@ sysinfo = { workspace = true }
 tokio = { workspace = true }
 parking_lot = { workspace = true }
 nvml-wrapper = "0.13.0"
+
+[features]
+# Enables the in-memory `Fake*Probe` types for integration tests in other crates.
+test-fakes = []

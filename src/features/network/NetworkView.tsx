@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import React, { useEffect, useMemo } from "react";
 import { useNetworkStore } from "../../store/networkStore";
 import { useSettingsStore } from "../../store/settingsStore";
@@ -16,7 +17,7 @@ import {
 import type { AdapterClass } from "../../bindings/AdapterClass";
 
 export const NetworkView: React.FC = () => {
-  const { settings, updateSetting } = useSettingsStore();
+  const { settings, updateSetting } = useSettingsStore(useShallow((s) => ({ settings: s.settings, updateSetting: s.updateSetting })));
   const {
     snapshot,
     history,
@@ -26,7 +27,7 @@ export const NetworkView: React.FC = () => {
     fetchSnapshot,
     fetchHistory,
     fetchDailyUsage,
-  } = useNetworkStore();
+  } = useNetworkStore(useShallow((s) => ({ snapshot: s.snapshot, history: s.history, dailyUsage: s.dailyUsage, loading: s.loading, error: s.error, fetchSnapshot: s.fetchSnapshot, fetchHistory: s.fetchHistory, fetchDailyUsage: s.fetchDailyUsage })));
 
   useEffect(() => {
     if (settings.enable_network_radar) {

@@ -20,3 +20,6 @@ crates/src/
 .cargo/config.toml
 docs/
 document/
+
+# Tauri-generated schemas: regenerated on every build, never committed
+/src-tauri/gen/

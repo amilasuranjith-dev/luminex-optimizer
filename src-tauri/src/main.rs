@@ -18,6 +18,7 @@ use crate::modules::ai_hub::AiHubModule;
 use crate::modules::analytics::AnalyticsModule;
 use crate::modules::cleaner::CleanerModule;
 use crate::modules::dev_toolkit::DevToolkitModule;
+#[cfg(debug_assertions)]
 use crate::modules::dummy_test::DummyTestModule;
 use crate::modules::network_radar::NetworkRadarModule;
 use crate::modules::partition::PartitionModule;
@@ -33,6 +34,7 @@ pub struct AppState {
     pub db: AppDb,
     pub settings: SettingsRepository,
     pub supervisor: ModuleSupervisor,
+    #[cfg(debug_assertions)]
     pub dummy_module: Arc<DummyTestModule>,
     pub telemetry_module: Arc<TelemetryModule>,
     pub network_module: Arc<NetworkRadarModule>,
@@ -83,6 +85,7 @@ fn main() {
 
     let settings = SettingsRepository::new(db.clone());
     let supervisor = ModuleSupervisor::new(db.clone());
+    #[cfg(debug_assertions)]
     let dummy_module = Arc::new(DummyTestModule::new());
     let telemetry_module = Arc::new(TelemetryModule::new());
     let network_module = Arc::new(NetworkRadarModule::new());
@@ -100,6 +103,7 @@ fn main() {
         db,
         settings,
         supervisor,
+        #[cfg(debug_assertions)]
         dummy_module,
         telemetry_module,
         network_module,
@@ -164,6 +168,7 @@ fn main() {
             // Register modules in supervisor
             let app_state = app.state::<AppState>();
             let supervisor = app_state.supervisor.clone();
+            #[cfg(debug_assertions)]
             let dummy = app_state.dummy_module.clone();
             let telemetry = app_state.telemetry_module.clone();
             let network = app_state.network_module.clone();
@@ -176,6 +181,7 @@ fn main() {
             let settings_clone = app_state.settings.clone();
 
             tauri::async_runtime::spawn(async move {
+                #[cfg(debug_assertions)]
                 supervisor.register(Box::new(DummyTestAdapter(dummy))).await;
                 supervisor
                     .register(Box::new(TelemetryAdapter(telemetry)))
@@ -225,16 +231,14 @@ fn main() {
             ipc::get_settings,
             ipc::update_setting,
             ipc::get_modules_health,
+            #[cfg(debug_assertions)]
             ipc::trigger_fault_injection,
             ipc::get_memory_baseline,
             ipc::get_telemetry_snapshot,
             ipc::get_telemetry_history,
-            ipc::set_telemetry_visibility,
             ipc::get_network_snapshot,
             ipc::get_network_history,
-            ipc::get_network_adapters,
             ipc::get_daily_network_usage,
-            ipc::get_socket_table,
             ipc::refresh_socket_table,
             ipc::preview_kill_process,
             ipc::execute_kill_process,
@@ -280,9 +284,11 @@ fn dirs_fallback() -> std::path::PathBuf {
     }
 }
 
-// Adapter wrapper for dummy module
+// Adapter wrapper for dummy module (debug builds only)
+#[cfg(debug_assertions)]
 struct DummyTestAdapter(Arc<DummyTestModule>);
 
+#[cfg(debug_assertions)]
 #[async_trait::async_trait]
 impl crate::core::module::LuminexModule for DummyTestAdapter {
     fn id(&self) -> &'static str {

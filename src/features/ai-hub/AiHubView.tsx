@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import React, { useEffect, useMemo, useState } from "react";
 import { useAiHubStore } from "../../store/aiHubStore";
 import { useSettingsStore } from "../../store/settingsStore";
@@ -57,7 +58,7 @@ const emptyForm: ClaudeKeyInput = {
 };
 
 export const AiHubView: React.FC = () => {
-  const { settings, updateSetting } = useSettingsStore();
+  const { settings, updateSetting } = useSettingsStore(useShallow((s) => ({ settings: s.settings, updateSetting: s.updateSetting })));
   const {
     keys,
     loading,
@@ -75,7 +76,7 @@ export const AiHubView: React.FC = () => {
     activateKey,
     autoSwitchHealthiest,
     clearError,
-  } = useAiHubStore();
+  } = useAiHubStore(useShallow((s) => ({ keys: s.keys, loading: s.loading, probingKeyId: s.probingKeyId, probingAll: s.probingAll, switchingKeyId: s.switchingKeyId, error: s.error, lastSwitch: s.lastSwitch, lastProbe: s.lastProbe, loadKeys: s.loadKeys, upsertKey: s.upsertKey, deleteKey: s.deleteKey, probeKey: s.probeKey, probeAllKeys: s.probeAllKeys, activateKey: s.activateKey, autoSwitchHealthiest: s.autoSwitchHealthiest, clearError: s.clearError })));
 
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<ClaudeKeyInput>(emptyForm);
