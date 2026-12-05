@@ -6,6 +6,7 @@
 )]
 
 pub mod analytics;
+pub mod artifacts;
 pub mod cleaner;
 pub mod dev_toolkit;
 pub mod network;
@@ -16,6 +17,10 @@ pub use analytics::{
     calculate_tunnel_overhead_ratio, format_cleaner_trends_csv, format_export_json,
     format_network_trends_csv, AnalyticsSummary, CleanerTrendPoint, NetworkTrendPoint, PruneResult,
     SystemTrendPoint,
+};
+pub use artifacts::{
+    classify_artifact, delete_dev_artifact, scan_dev_artifacts, validate_dev_artifact,
+    ArtifactKind, DevArtifactCandidate,
 };
 #[cfg(any(test, feature = "test-fakes"))]
 pub use cleaner::FakeCleanerProbe;
@@ -28,8 +33,7 @@ pub use dev_toolkit::FakeDevToolkitProbe;
 pub use dev_toolkit::{
     compute_cleaned_path, expand_env_vars, find_shadowed_binaries, parse_hosts_file,
     parse_path_string, render_hosts_file, BuildThrottleStatus, DevToolkitProbe, HostsProfile,
-    HostsRule, NodeModulesCandidate, PathDoctorReport, PathEntry, ShadowedBinary,
-    WindowsDevToolkitProbe,
+    HostsRule, PathDoctorReport, PathEntry, ShadowedBinary, WindowsDevToolkitProbe,
 };
 #[cfg(any(test, feature = "test-fakes"))]
 pub use network::FakeNetworkProbe;

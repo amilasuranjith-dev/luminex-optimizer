@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import type { NodeModulesCandidate } from "../bindings/NodeModulesCandidate";
+import type { DevArtifactCandidate } from "../bindings/DevArtifactCandidate";
+import type { ArtifactPreview } from "../bindings/ArtifactPreview";
 import type { PathDoctorReport } from "../bindings/PathDoctorReport";
 import type { HostsProfile } from "../bindings/HostsProfile";
 import type { BuildThrottleStatus } from "../bindings/BuildThrottleStatus";
@@ -11,8 +12,9 @@ interface DevToolsState {
   activeSubTab: DevToolsSubTab;
   setActiveSubTab: (tab: DevToolsSubTab) => void;
 
-  // 1. node_modules sweeper
-  modules: NodeModulesCandidate[];
+  // 1. Multi-stack dev artifact sweeper (S11). Selection holds artifact_id values only.
+  modules: DevArtifactCandidate[];
+  artifactPlanId: string | null;
   scanningModules: boolean;
   cleaningModules: boolean;
   modulesError: string | null;
@@ -20,11 +22,11 @@ interface DevToolsState {
   dryRunModules: boolean;
   lastSweepReport: CleanExecutionReport | null;
 
-  scanNodeModules: (stalenessDays?: number) => Promise<void>;
-  toggleModuleSelection: (path: string) => void;
+  scanArtifacts: (stalenessDays?: number) => Promise<void>;
+  toggleModuleSelection: (artifactId: string) => void;
   selectAllModules: (select: boolean) => void;
   setDryRunModules: (dryRun: boolean) => void;
-  cleanSelectedModules: () => Promise<boolean>;
+  cleanSelectedArtifacts: () => Promise<boolean>;
 
   // 2. PATH Doctor
   pathReport: PathDoctorReport | null;
@@ -55,29 +57,6 @@ interface DevToolsState {
   loadingThrottle: boolean;
   fetchThrottleStatus: () => Promise<void>;
 }
-
-const MOCK_MODULES: NodeModulesCandidate[] = [
-  {
-    project_path: "C:\\Projects\\AwesomeWebApp",
-    node_modules_path: "C:\\Projects\\AwesomeWebApp\\node_modules",
-    size_bytes: 420 * 1024 * 1024,
-    last_modified_ms: Date.now() - 110 * 86400000,
-    days_stale: 110,
-    package_manager: "pnpm",
-    reinstall_command: "pnpm install",
-    has_lockfile: true,
-  },
-  {
-    project_path: "C:\\Projects\\OldReactLegacy",
-    node_modules_path: "C:\\Projects\\OldReactLegacy\\node_modules",
-    size_bytes: 850 * 1024 * 1024,
-    last_modified_ms: Date.now() - 195 * 86400000,
-    days_stale: 195,
-    package_manager: "npm",
-    reinstall_command: "npm install",
-    has_lockfile: true,
-  },
-];
 
 const MOCK_PATH_REPORT: PathDoctorReport = {
   entries: [
@@ -165,29 +144,33 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
   scanningModules: false,
   cleaningModules: false,
   modulesError: null,
+  artifactPlanId: null,
   selectedModules: new Set(),
   dryRunModules: true,
   lastSweepReport: null,
 
-  scanNodeModules: async (stalenessDays = 90) => {
+  scanArtifacts: async (stalenessDays = 14) => {
     set({ scanningModules: true, modulesError: null, lastSweepReport: null });
     try {
       if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
         const { invoke } = await import("@tauri-apps/api/core");
-        const list = await invoke<NodeModulesCandidate[]>("scan_node_modules", {
+        // Empty roots = backend defaults. Phase 1 only: the backend stores a plan.
+        const preview = await invoke<ArtifactPreview>("preview_artifact_sweep", {
           searchRoots: [],
           stalenessDays,
         });
         set({
-          modules: list,
-          selectedModules: new Set(list.map((m) => m.node_modules_path)),
+          modules: preview.candidates,
+          artifactPlanId: preview.plan_id,
+          selectedModules: new Set(preview.candidates.map((c) => c.artifact_id)),
           scanningModules: false,
         });
       } else {
-        const list = MOCK_MODULES;
+        // Browser preview has no filesystem access: show an honest empty state, not sample data.
         set({
-          modules: list,
-          selectedModules: new Set(list.map((m) => m.node_modules_path)),
+          modules: [],
+          artifactPlanId: null,
+          selectedModules: new Set(),
           scanningModules: false,
         });
       }
@@ -199,19 +182,19 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
     }
   },
 
-  toggleModuleSelection: (path) => {
+  toggleModuleSelection: (artifactId) => {
     const s = new Set(get().selectedModules);
-    if (s.has(path)) {
-      s.delete(path);
+    if (s.has(artifactId)) {
+      s.delete(artifactId);
     } else {
-      s.add(path);
+      s.add(artifactId);
     }
     set({ selectedModules: s });
   },
 
   selectAllModules: (select) => {
     if (select) {
-      set({ selectedModules: new Set(get().modules.map((m) => m.node_modules_path)) });
+      set({ selectedModules: new Set(get().modules.map((m) => m.artifact_id)) });
     } else {
       set({ selectedModules: new Set() });
     }
@@ -219,43 +202,29 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
 
   setDryRunModules: (dryRunModules) => set({ dryRunModules }),
 
-  cleanSelectedModules: async () => {
-    const paths = Array.from(get().selectedModules);
-    if (paths.length === 0) return false;
+  cleanSelectedArtifacts: async () => {
+    // Execute sends only the plan id and selected artifact ids. Never paths.
+    const planId = get().artifactPlanId;
+    const artifactIds = Array.from(get().selectedModules);
+    if (!planId || artifactIds.length === 0) return false;
 
     set({ cleaningModules: true, modulesError: null });
     try {
       if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
         const { invoke } = await import("@tauri-apps/api/core");
-        const report = await invoke<CleanExecutionReport>("clean_node_modules", {
-          paths,
+        const report = await invoke<CleanExecutionReport>("execute_artifact_sweep", {
+          planId,
+          artifactIds,
           dryRun: get().dryRunModules,
         });
-        set({
-          lastSweepReport: report,
-          cleaningModules: false,
-          selectedModules: new Set(),
-        });
-        // Refresh scan
-        await get().scanNodeModules();
-        return true;
-      } else {
-        const report: CleanExecutionReport = {
-          plan_id: "mock-sweep-plan",
-          freed_bytes: get().modules
-            .filter((m) => paths.includes(m.node_modules_path))
-            .reduce((sum, m) => sum + m.size_bytes, 0),
-          deleted_count: paths.length,
-          skipped_count: 0,
-          dry_run: get().dryRunModules,
-        };
-        set({
-          lastSweepReport: report,
-          cleaningModules: false,
-          selectedModules: new Set(),
-        });
+        set({ cleaningModules: false, selectedModules: new Set() });
+        // Re-scan creates a fresh plan; keep the report visible after the refresh.
+        await get().scanArtifacts();
+        set({ lastSweepReport: report });
         return true;
       }
+      set({ cleaningModules: false });
+      return false;
     } catch (err) {
       set({
         modulesError: err instanceof Error ? err.message : String(err),

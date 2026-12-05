@@ -1,24 +1,9 @@
+use crate::artifacts::{ArtifactKind, DevArtifactCandidate};
 use crate::{PlatformError, PlatformResult};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-#[ts(export, export_to = "../../src/bindings/NodeModulesCandidate.ts")]
-pub struct NodeModulesCandidate {
-    pub project_path: String,
-    pub node_modules_path: String,
-    #[ts(type = "number")]
-    pub size_bytes: u64,
-    #[ts(type = "number")]
-    pub last_modified_ms: u64,
-    pub days_stale: u32,
-    pub package_manager: String,
-    pub reinstall_command: String,
-    pub has_lockfile: bool,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "../../src/bindings/PathEntry.ts")]
@@ -298,12 +283,20 @@ pub fn render_hosts_file(unmanaged_base: &str, profiles: &[HostsProfile]) -> Str
 
 #[async_trait::async_trait]
 pub trait DevToolkitProbe: Send + Sync {
-    async fn scan_node_modules(
+    async fn scan_dev_artifacts(
         &self,
-        search_roots: &[PathBuf],
+        roots: &[PathBuf],
         staleness_days: u32,
-    ) -> PlatformResult<Vec<NodeModulesCandidate>>;
-    async fn delete_node_modules(&self, path: &Path) -> PlatformResult<u64>;
+        now_ms: u64,
+    ) -> PlatformResult<Vec<DevArtifactCandidate>>;
+    async fn delete_dev_artifact(
+        &self,
+        project: &Path,
+        artifact: &Path,
+        kind: ArtifactKind,
+        staleness_days: u32,
+        now_ms: u64,
+    ) -> PlatformResult<u64>;
     async fn read_user_path(&self) -> PlatformResult<String>;
     async fn write_user_path(&self, new_path: &str) -> PlatformResult<()>;
     async fn read_hosts_file(&self) -> PlatformResult<String>;
@@ -335,136 +328,48 @@ impl Default for WindowsDevToolkitProbe {
 
 #[async_trait::async_trait]
 impl DevToolkitProbe for WindowsDevToolkitProbe {
-    async fn scan_node_modules(
+    async fn scan_dev_artifacts(
         &self,
-        search_roots: &[PathBuf],
+        roots: &[PathBuf],
         staleness_days: u32,
-    ) -> PlatformResult<Vec<NodeModulesCandidate>> {
-        let mut candidates = Vec::new();
-        let now_sec = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or(Duration::ZERO)
-            .as_secs();
-
-        for root in search_roots {
-            if !root.exists() {
-                continue;
-            }
-
-            // Safe bounded shallow scan (depth 3) to find project roots
-            let mut stack = vec![(root.clone(), 0)];
-            while let Some((curr, depth)) = stack.pop() {
-                if depth > 3 {
-                    continue;
-                }
-
-                let pkg_json = curr.join("package.json");
-                let node_mod = curr.join("node_modules");
-
-                if pkg_json.is_file() && node_mod.is_dir() {
-                    // Check lockfiles
-                    let has_pnpm = curr.join("pnpm-lock.yaml").is_file();
-                    let has_yarn = curr.join("yarn.lock").is_file();
-                    let has_bun = curr.join("bun.lockb").is_file();
-                    let has_npm = curr.join("package-lock.json").is_file();
-                    let has_lockfile = has_pnpm || has_yarn || has_bun || has_npm;
-
-                    let (pm, reinstall_cmd) = if has_pnpm {
-                        ("pnpm", "pnpm install")
-                    } else if has_yarn {
-                        ("yarn", "yarn")
-                    } else if has_bun {
-                        ("bun", "bun install")
-                    } else {
-                        ("npm", "npm install")
-                    };
-
-                    // Compute lockfile or node_modules mtime
-                    let lockfile_path = if has_pnpm {
-                        curr.join("pnpm-lock.yaml")
-                    } else if has_yarn {
-                        curr.join("yarn.lock")
-                    } else if has_bun {
-                        curr.join("bun.lockb")
-                    } else if has_npm {
-                        curr.join("package-lock.json")
-                    } else {
-                        pkg_json.clone()
-                    };
-
-                    let mod_mtime_sec = match std::fs::metadata(&lockfile_path) {
-                        Ok(meta) => match meta.modified() {
-                            Ok(t) => t
-                                .duration_since(UNIX_EPOCH)
-                                .unwrap_or(Duration::ZERO)
-                                .as_secs(),
-                            Err(_) => now_sec,
-                        },
-                        Err(_) => now_sec,
-                    };
-
-                    let age_days = (now_sec.saturating_sub(mod_mtime_sec) / 86400) as u32;
-
-                    if age_days >= staleness_days {
-                        let size = crate::cleaner::get_dir_size_bounded(&node_mod, 4);
-                        candidates.push(NodeModulesCandidate {
-                            project_path: curr.to_string_lossy().to_string(),
-                            node_modules_path: node_mod.to_string_lossy().to_string(),
-                            size_bytes: size,
-                            last_modified_ms: mod_mtime_sec.saturating_mul(1000),
-                            days_stale: age_days,
-                            package_manager: pm.to_string(),
-                            reinstall_command: reinstall_cmd.to_string(),
-                            has_lockfile,
-                        });
-                    }
-
-                    // Once node_modules is found, do not descend into child folders
-                    continue;
-                }
-
-                // Push children
-                if let Ok(entries) = std::fs::read_dir(&curr) {
-                    for entry in entries.flatten() {
-                        let path = entry.path();
-                        let name_lower = entry.file_name().to_string_lossy().to_lowercase();
-                        if name_lower == ".git"
-                            || name_lower == "node_modules"
-                            || name_lower == "appdata"
-                        {
-                            continue;
-                        }
-                        if path.is_dir() && !crate::cleaner::is_reparse_point(&path) {
-                            stack.push((path, depth + 1));
-                        }
-                    }
-                }
-            }
+        now_ms: u64,
+    ) -> PlatformResult<Vec<DevArtifactCandidate>> {
+        // The directory walk is blocking: run it off the async runtime.
+        let roots = roots.to_vec();
+        match tokio::task::spawn_blocking(move || {
+            crate::artifacts::scan_dev_artifacts(&roots, staleness_days, now_ms)
+        })
+        .await
+        {
+            Ok(found) => Ok(found),
+            Err(e) => Err(PlatformError::Win32 {
+                code: 1,
+                message: format!("Artifact scan task failed: {}", e),
+            }),
         }
-
-        Ok(candidates)
     }
 
-    async fn delete_node_modules(&self, path: &Path) -> PlatformResult<u64> {
-        let (is_prot, reason) = crate::cleaner::is_path_protected(path);
-        if is_prot {
-            return Err(PlatformError::ProtectedProcess(format!(
-                "Developer Shield prevented deletion of {:?}: {}",
-                path, reason
-            )));
+    async fn delete_dev_artifact(
+        &self,
+        project: &Path,
+        artifact: &Path,
+        kind: ArtifactKind,
+        staleness_days: u32,
+        now_ms: u64,
+    ) -> PlatformResult<u64> {
+        let project = project.to_path_buf();
+        let artifact = artifact.to_path_buf();
+        match tokio::task::spawn_blocking(move || {
+            crate::artifacts::delete_dev_artifact(&project, &artifact, kind, staleness_days, now_ms)
+        })
+        .await
+        {
+            Ok(result) => result,
+            Err(e) => Err(PlatformError::Win32 {
+                code: 1,
+                message: format!("Artifact delete task failed: {}", e),
+            }),
         }
-
-        if crate::cleaner::is_reparse_point(path) {
-            return Err(PlatformError::AccessDenied);
-        }
-
-        if !path.exists() {
-            return Ok(0);
-        }
-
-        let size = crate::cleaner::get_dir_size_bounded(path, 4);
-        std::fs::remove_dir_all(path)?;
-        Ok(size)
     }
 
     async fn read_user_path(&self) -> PlatformResult<String> {
@@ -701,7 +606,7 @@ impl DevToolkitProbe for WindowsDevToolkitProbe {
 pub struct FakeDevToolkitProbe {
     pub path_value: Mutex<String>,
     pub hosts_content: Mutex<String>,
-    pub mock_candidates: Mutex<Vec<NodeModulesCandidate>>,
+    pub artifacts: Mutex<Vec<DevArtifactCandidate>>,
 }
 
 #[cfg(any(test, feature = "test-fakes"))]
@@ -714,16 +619,7 @@ impl FakeDevToolkitProbe {
             hosts_content: Mutex::new(
                 "# Copyright (c) 1993-2009 Microsoft Corp.\r\n127.0.0.1 localhost\r\n::1 localhost\r\n".to_string(),
             ),
-            mock_candidates: Mutex::new(vec![NodeModulesCandidate {
-                project_path: "C:\\Projects\\AwesomeWebApp".to_string(),
-                node_modules_path: "C:\\Projects\\AwesomeWebApp\\node_modules".to_string(),
-                size_bytes: 350 * 1024 * 1024,
-                last_modified_ms: 1700000000000,
-                days_stale: 120,
-                package_manager: "pnpm".to_string(),
-                reinstall_command: "pnpm install".to_string(),
-                has_lockfile: true,
-            }]),
+            artifacts: Mutex::new(Vec::new()),
         }
     }
 }
@@ -738,29 +634,24 @@ impl Default for FakeDevToolkitProbe {
 #[cfg(any(test, feature = "test-fakes"))]
 #[async_trait::async_trait]
 impl DevToolkitProbe for FakeDevToolkitProbe {
-    async fn scan_node_modules(
+    async fn scan_dev_artifacts(
         &self,
-        _search_roots: &[PathBuf],
+        _roots: &[PathBuf],
         _staleness_days: u32,
-    ) -> PlatformResult<Vec<NodeModulesCandidate>> {
-        Ok(self.mock_candidates.lock().clone())
+        _now_ms: u64,
+    ) -> PlatformResult<Vec<DevArtifactCandidate>> {
+        Ok(self.artifacts.lock().clone())
     }
 
-    async fn delete_node_modules(&self, path: &Path) -> PlatformResult<u64> {
-        let (is_prot, _) = crate::cleaner::is_path_protected(path);
-        if is_prot {
-            return Err(PlatformError::ProtectedProcess(
-                "Protected path".to_string(),
-            ));
-        }
-        let mut list = self.mock_candidates.lock();
-        let path_str = path.to_string_lossy();
-        if let Some(pos) = list.iter().position(|c| c.node_modules_path == path_str) {
-            let item = list.remove(pos);
-            Ok(item.size_bytes)
-        } else {
-            Ok(0)
-        }
+    async fn delete_dev_artifact(
+        &self,
+        _project: &Path,
+        _artifact: &Path,
+        _kind: ArtifactKind,
+        _staleness_days: u32,
+        _now_ms: u64,
+    ) -> PlatformResult<u64> {
+        Ok(0)
     }
 
     async fn read_user_path(&self) -> PlatformResult<String> {
@@ -867,10 +758,8 @@ mod tests {
         let path_str = fake.read_user_path().await;
         assert!(path_str.is_ok());
 
-        let candidates = fake.scan_node_modules(&[], 90).await;
-        assert!(candidates.is_ok());
-        if let Ok(c) = candidates {
-            assert_eq!(c.len(), 1);
-        }
+        // Fake returns whatever fixtures the test installed.
+        let found = fake.scan_dev_artifacts(&[], 14, 0).await;
+        assert!(matches!(found, Ok(ref v) if v.is_empty()));
     }
 }

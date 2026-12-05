@@ -11,9 +11,9 @@ mod export_types {
     use luminex_platform::{
         AnalyticsSummary, BuildThrottleStatus, CleanCandidate, CleanCategory, CleanExecutionReport,
         CleanPreviewResponse, CleanerAuditEntry, CleanerTrendPoint, HostsProfile, HostsRule,
-        KillExecutionResult, KillPreviewResponse, NetworkTrendPoint, NodeModulesCandidate,
-        PathDoctorReport, PathEntry, ProcessDetails, PruneResult, RiskLevel, ShadowedBinary,
-        SocketEntry, SocketProtocol, SystemTrendPoint,
+        KillExecutionResult, KillPreviewResponse, NetworkTrendPoint, PathDoctorReport, PathEntry,
+        ProcessDetails, PruneResult, RiskLevel, ShadowedBinary, SocketEntry, SocketProtocol,
+        SystemTrendPoint,
     };
     use ts_rs::TS;
 
@@ -34,7 +34,8 @@ mod export_types {
         let _ = CleanPreviewResponse::export_all();
         let _ = CleanExecutionReport::export_all();
         let _ = CleanerAuditEntry::export_all();
-        let _ = NodeModulesCandidate::export_all();
+        let _ = luminex_platform::DevArtifactCandidate::export_all();
+        let _ = luminex_platform::ArtifactKind::export_all();
         let _ = PathEntry::export_all();
         let _ = ShadowedBinary::export_all();
         let _ = PathDoctorReport::export_all();

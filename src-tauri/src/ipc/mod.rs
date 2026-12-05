@@ -222,27 +222,29 @@ pub async fn save_hosts_profiles(
 }
 
 #[tauri::command]
-pub async fn scan_node_modules(
+pub async fn preview_artifact_sweep(
     search_roots: Vec<String>,
     staleness_days: u32,
     state: State<'_, AppState>,
-) -> Result<Vec<luminex_platform::NodeModulesCandidate>, IpcError> {
+) -> Result<crate::modules::dev_toolkit::ArtifactPreview, IpcError> {
     state
         .dev_toolkit_module
-        .scan_node_modules(search_roots, staleness_days)
+        .preview_artifact_sweep(search_roots, staleness_days)
         .await
         .map_err(IpcError::from)
 }
 
+/// Execute accepts only a plan id and candidate ids. Raw paths are never accepted.
 #[tauri::command]
-pub async fn clean_node_modules(
-    paths: Vec<String>,
+pub async fn execute_artifact_sweep(
+    plan_id: String,
+    artifact_ids: Vec<String>,
     dry_run: bool,
     state: State<'_, AppState>,
 ) -> Result<luminex_platform::CleanExecutionReport, IpcError> {
     state
         .dev_toolkit_module
-        .clean_node_modules(paths, dry_run)
+        .execute_artifact_sweep(&plan_id, artifact_ids, dry_run)
         .await
         .map_err(IpcError::from)
 }

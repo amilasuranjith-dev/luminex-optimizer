@@ -91,7 +91,7 @@ fn main() {
     let network_module = Arc::new(NetworkRadarModule::new());
     let port_hunter_module = Arc::new(PortHunterModule::new());
     let cleaner_module = Arc::new(CleanerModule::new(Arc::new(db.clone())));
-    let dev_toolkit_module = Arc::new(DevToolkitModule::new());
+    let dev_toolkit_module = Arc::new(DevToolkitModule::new(Arc::new(db.clone())));
     let analytics_module = Arc::new(AnalyticsModule::new(
         Arc::new(db.clone()),
         telemetry_module.clone(),
@@ -250,8 +250,8 @@ fn main() {
             ipc::rollback_path,
             ipc::get_hosts_profiles,
             ipc::save_hosts_profiles,
-            ipc::scan_node_modules,
-            ipc::clean_node_modules,
+            ipc::preview_artifact_sweep,
+            ipc::execute_artifact_sweep,
             ipc::get_build_throttle_status,
             ipc::get_analytics_summary,
             ipc::get_network_trends,

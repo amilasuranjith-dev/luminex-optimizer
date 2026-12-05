@@ -123,7 +123,8 @@ describe("Developer Toolkit Studio (S05)", () => {
     fireEvent.click(devToolsTab);
 
     expect(await screen.findByText(/Developer Toolkit Studio/i)).toBeInTheDocument();
-    expect(screen.getByText(/AwesomeWebApp/i)).toBeInTheDocument();
+    // Browser preview has no filesystem: the sweeper shows its honest empty state (no sample data).
+    expect(await screen.findByText(/No stale projects found/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /path doctor/i }));
     expect(await screen.findByText(/User Environment PATH Diagnosis/i)).toBeInTheDocument();

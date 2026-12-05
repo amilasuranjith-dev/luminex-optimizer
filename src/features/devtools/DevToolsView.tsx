@@ -2,6 +2,12 @@ import { useShallow } from "zustand/react/shallow";
 import React, { useEffect, useState } from "react";
 import { useDevToolsStore } from "../../store/devToolsStore";
 import { useSettingsStore } from "../../store/settingsStore";
+import { StorageDonutChart } from "../../components/charts";
+import {
+  artifactKindLabel,
+  groupArtifactsByKind,
+  sortArtifactsForDisplay,
+} from "./artifactGroups";
 import {
   Wrench,
   Trash2,
@@ -39,11 +45,11 @@ export const DevToolsView: React.FC = () => {
     selectedModules,
     dryRunModules,
     lastSweepReport,
-    scanNodeModules,
+    scanArtifacts,
     toggleModuleSelection,
     selectAllModules,
     setDryRunModules,
-    cleanSelectedModules,
+    cleanSelectedArtifacts,
 
     // PATH doctor
     pathReport,
@@ -68,7 +74,7 @@ export const DevToolsView: React.FC = () => {
     throttleStatus,
     loadingThrottle,
     fetchThrottleStatus,
-  } = useDevToolsStore(useShallow((s) => ({ activeSubTab: s.activeSubTab, setActiveSubTab: s.setActiveSubTab, modules: s.modules, scanningModules: s.scanningModules, cleaningModules: s.cleaningModules, modulesError: s.modulesError, selectedModules: s.selectedModules, dryRunModules: s.dryRunModules, lastSweepReport: s.lastSweepReport, scanNodeModules: s.scanNodeModules, toggleModuleSelection: s.toggleModuleSelection, selectAllModules: s.selectAllModules, setDryRunModules: s.setDryRunModules, cleanSelectedModules: s.cleanSelectedModules, pathReport: s.pathReport, loadingPath: s.loadingPath, pathError: s.pathError, applyingPath: s.applyingPath, pathSuccessMessage: s.pathSuccessMessage, diagnosePath: s.diagnosePath, applyPathClean: s.applyPathClean, rollbackPath: s.rollbackPath, hostsProfiles: s.hostsProfiles, hostsError: s.hostsError, fetchHostsProfiles: s.fetchHostsProfiles, toggleProfileActive: s.toggleProfileActive, addHostsRule: s.addHostsRule, removeHostsRule: s.removeHostsRule, addNewProfile: s.addNewProfile, throttleStatus: s.throttleStatus, loadingThrottle: s.loadingThrottle, fetchThrottleStatus: s.fetchThrottleStatus })));
+  } = useDevToolsStore(useShallow((s) => ({ activeSubTab: s.activeSubTab, setActiveSubTab: s.setActiveSubTab, modules: s.modules, scanningModules: s.scanningModules, cleaningModules: s.cleaningModules, modulesError: s.modulesError, selectedModules: s.selectedModules, dryRunModules: s.dryRunModules, lastSweepReport: s.lastSweepReport, scanArtifacts: s.scanArtifacts, toggleModuleSelection: s.toggleModuleSelection, selectAllModules: s.selectAllModules, setDryRunModules: s.setDryRunModules, cleanSelectedArtifacts: s.cleanSelectedArtifacts, pathReport: s.pathReport, loadingPath: s.loadingPath, pathError: s.pathError, applyingPath: s.applyingPath, pathSuccessMessage: s.pathSuccessMessage, diagnosePath: s.diagnosePath, applyPathClean: s.applyPathClean, rollbackPath: s.rollbackPath, hostsProfiles: s.hostsProfiles, hostsError: s.hostsError, fetchHostsProfiles: s.fetchHostsProfiles, toggleProfileActive: s.toggleProfileActive, addHostsRule: s.addHostsRule, removeHostsRule: s.removeHostsRule, addNewProfile: s.addNewProfile, throttleStatus: s.throttleStatus, loadingThrottle: s.loadingThrottle, fetchThrottleStatus: s.fetchThrottleStatus })));
 
   const { settings, updateSetting } = useSettingsStore(useShallow((s) => ({ settings: s.settings, updateSetting: s.updateSetting })));
   const isEnabled = settings.enable_dev_toolkit;
@@ -82,7 +88,7 @@ export const DevToolsView: React.FC = () => {
   useEffect(() => {
     if (isEnabled) {
       if (activeSubTab === "modules" && modules.length === 0) {
-        void scanNodeModules(stalenessDays);
+        void scanArtifacts(stalenessDays);
       } else if (activeSubTab === "path" && !pathReport) {
         void diagnosePath();
       } else if (activeSubTab === "hosts" && hostsProfiles.length === 0) {
@@ -91,7 +97,7 @@ export const DevToolsView: React.FC = () => {
         void fetchThrottleStatus();
       }
     }
-  }, [isEnabled, activeSubTab, scanNodeModules, diagnosePath, fetchHostsProfiles, fetchThrottleStatus, modules.length, pathReport, hostsProfiles.length, stalenessDays]);
+  }, [isEnabled, activeSubTab, scanArtifacts, diagnosePath, fetchHostsProfiles, fetchThrottleStatus, modules.length, pathReport, hostsProfiles.length, stalenessDays]);
 
   if (!isEnabled) {
     return (
@@ -115,7 +121,7 @@ export const DevToolsView: React.FC = () => {
   }
 
   const totalSelectedModulesBytes = modules
-    .filter((m) => selectedModules.has(m.node_modules_path))
+    .filter((m) => selectedModules.has(m.artifact_id))
     .reduce((sum, m) => sum + m.size_bytes, 0);
 
   return (
@@ -136,7 +142,7 @@ export const DevToolsView: React.FC = () => {
           <button
             onClick={() => {
               setActiveSubTab("modules");
-              if (modules.length === 0) void scanNodeModules(stalenessDays);
+              if (modules.length === 0) void scanArtifacts(stalenessDays);
             }}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition font-medium ${
               activeSubTab === "modules"
@@ -220,7 +226,7 @@ export const DevToolsView: React.FC = () => {
 
             <div className="flex items-center gap-3">
               <button
-                onClick={() => void scanNodeModules(stalenessDays)}
+                onClick={() => void scanArtifacts(stalenessDays)}
                 disabled={scanningModules}
                 className="flex items-center gap-1.5 px-4 py-2 bg-gray-800 hover:bg-gray-750 text-gray-200 text-xs rounded-lg border border-gray-700 transition"
               >
@@ -246,7 +252,7 @@ export const DevToolsView: React.FC = () => {
               </div>
 
               <button
-                onClick={() => void cleanSelectedModules()}
+                onClick={() => void cleanSelectedArtifacts()}
                 disabled={cleaningModules || selectedModules.size === 0}
                 className={`flex items-center gap-2 px-5 py-2 rounded-lg font-semibold text-xs transition shadow-lg ${
                   dryRunModules
@@ -312,10 +318,30 @@ export const DevToolsView: React.FC = () => {
               </span>
             </div>
 
+            {modules.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-4 items-center">
+                <StorageDonutChart
+                  data={groupArtifactsByKind(modules)}
+                  centerValue={formatBytes(modules.reduce((sum, m) => sum + m.size_bytes, 0))}
+                  centerLabel="Reclaimable"
+                />
+                <ul className="text-xs text-gray-300 space-y-1 font-mono">
+                  {groupArtifactsByKind(modules).map((slice) => (
+                    <li key={slice.name} className="flex justify-between gap-3">
+                      <span>
+                        {slice.name} ({slice.count})
+                      </span>
+                      <span className="text-gray-100 font-bold">{formatBytes(slice.value)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {modules.length === 0 ? (
               <div className="text-center py-12 text-gray-500 text-xs">
                 {scanningModules
-                  ? "Scanning local project directories for stale node_modules..."
+                  ? "Scanning workspace roots for stale build artifacts..."
                   : "No stale projects found matching threshold. Great job keeping your workspace clean!"}
               </div>
             ) : (
@@ -332,19 +358,19 @@ export const DevToolsView: React.FC = () => {
                         />
                       </th>
                       <th className="py-2.5 px-3">Project Directory</th>
-                      <th className="py-2.5 px-3">Manager</th>
+                      <th className="py-2.5 px-3">Kind</th>
                       <th className="py-2.5 px-3">Untouched</th>
                       <th className="py-2.5 px-3 text-right">Disk Size</th>
-                      <th className="py-2.5 px-3">Reinstall Command</th>
+                      <th className="py-2.5 px-3">Artifact Path</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-800 font-mono">
-                    {modules.map((m) => {
-                      const isChecked = selectedModules.has(m.node_modules_path);
+                    {sortArtifactsForDisplay(modules).map((m) => {
+                      const isChecked = selectedModules.has(m.artifact_id);
                       return (
                         <tr
-                          key={m.node_modules_path}
-                          onClick={() => toggleModuleSelection(m.node_modules_path)}
+                          key={m.artifact_id}
+                          onClick={() => toggleModuleSelection(m.artifact_id)}
                           className={`cursor-pointer transition ${
                             isChecked ? "bg-gray-850/60" : "opacity-60 hover:opacity-100"
                           }`}
@@ -362,17 +388,17 @@ export const DevToolsView: React.FC = () => {
                           </td>
                           <td className="py-2 px-3">
                             <span className="px-2 py-0.5 rounded text-[10px] font-sans font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20 uppercase">
-                              {m.package_manager}
+                              {artifactKindLabel(m.kind)}
                             </span>
                           </td>
                           <td className="py-2 px-3 text-amber-400 font-bold">
-                            {m.days_stale} days
+                            {m.days_idle} days
                           </td>
                           <td className="py-2 px-3 text-right text-gray-100 font-bold">
                             {formatBytes(m.size_bytes)}
                           </td>
                           <td className="py-2 px-3 text-gray-400 font-mono text-[11px]">
-                            <code>{m.reinstall_command}</code>
+                            <code className="block truncate max-w-xs" title={m.artifact_path}>{m.artifact_path}</code>
                           </td>
                         </tr>
                       );
