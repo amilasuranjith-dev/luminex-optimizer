@@ -19,8 +19,11 @@ pub struct CpuMemoryMetrics {
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "../../src/bindings/GpuMetrics.ts")]
 pub struct GpuMetrics {
-    pub engine_usage_pct: f32,
+    /// `None` whenever the platform cannot read a real GPU engine-usage counter.
+    pub engine_usage_pct: Option<f32>,
+    #[ts(type = "number")]
     pub memory_used_bytes: u64,
+    #[ts(type = "number")]
     pub memory_total_bytes: u64,
     pub vendor: String,
     pub source: String,
@@ -135,7 +138,7 @@ impl TelemetryProbe for FakeTelemetryProbe {
         }
 
         Ok(GpuMetrics {
-            engine_usage_pct: *self.gpu_usage.lock(),
+            engine_usage_pct: Some(*self.gpu_usage.lock()),
             memory_used_bytes: 2 * 1024 * 1024 * 1024,
             memory_total_bytes: 8 * 1024 * 1024 * 1024,
             vendor: "NVIDIA (Simulated)".to_string(),
@@ -164,7 +167,7 @@ impl TelemetryProbe for FakeTelemetryProbe {
     async fn sample_full(&self) -> PlatformResult<TelemetrySnapshot> {
         let cpu_memory = self.sample_cpu_memory().await?;
         let gpu = self.sample_gpu().await.unwrap_or(GpuMetrics {
-            engine_usage_pct: 0.0,
+            engine_usage_pct: None,
             memory_used_bytes: 0,
             memory_total_bytes: 0,
             vendor: "Unknown".to_string(),
@@ -259,10 +262,7 @@ impl TelemetryProbe for WindowsTelemetryProbe {
         let nvml_guard = self.nvml.lock();
         if let Some(ref nvml) = *nvml_guard {
             if let Ok(device) = nvml.device_by_index(0) {
-                let util = device
-                    .utilization_rates()
-                    .map(|u| u.gpu as f32)
-                    .unwrap_or(0.0);
+                let util = device.utilization_rates().ok().map(|u| u.gpu as f32);
                 let mem = device
                     .memory_info()
                     .map(|m| (m.used, m.total))
@@ -279,13 +279,13 @@ impl TelemetryProbe for WindowsTelemetryProbe {
             }
         }
 
-        // Vendor-neutral fallback (WDDM / PDH baseline)
+        // No vendor-neutral engine-usage counter is read here; report honestly unavailable.
         Ok(GpuMetrics {
-            engine_usage_pct: 0.0,
+            engine_usage_pct: None,
             memory_used_bytes: 0,
             memory_total_bytes: 0,
             vendor: "Standard Display Adapter".to_string(),
-            source: "PDH (Baseline)".to_string(),
+            source: "Unavailable".to_string(),
         })
     }
 
@@ -317,11 +317,11 @@ impl TelemetryProbe for WindowsTelemetryProbe {
     async fn sample_full(&self) -> PlatformResult<TelemetrySnapshot> {
         let cpu_memory = self.sample_cpu_memory().await?;
         let gpu = self.sample_gpu().await.unwrap_or(GpuMetrics {
-            engine_usage_pct: 0.0,
+            engine_usage_pct: None,
             memory_used_bytes: 0,
             memory_total_bytes: 0,
-            vendor: "Standard Display Adapter".to_string(),
-            source: "PDH (Baseline)".to_string(),
+            vendor: "Unknown".to_string(),
+            source: "N/A".to_string(),
         });
         let thermals = self.sample_thermals().await.unwrap_or(ThermalMetrics {
             cpu_temp_celsius: None,
@@ -358,6 +358,7 @@ mod tests {
         if let Ok(snap) = snap_res {
             assert!((snap.cpu_memory.cpu_usage_pct - 45.5).abs() < f32::EPSILON);
             assert_eq!(snap.gpu.source, "PDH");
+            assert_eq!(snap.gpu.engine_usage_pct, Some(12.0));
             assert!(snap.thermals.cpu_temp_celsius.is_some());
         }
     }
@@ -377,6 +378,7 @@ mod tests {
         assert!(snap_res.is_ok());
         if let Ok(snap) = snap_res {
             assert_eq!(snap.gpu.source, "N/A");
+            assert!(snap.gpu.engine_usage_pct.is_none());
             assert!(snap.thermals.cpu_temp_celsius.is_none());
             assert_eq!(snap.thermals.cpu_temp_label, "N/A");
         }

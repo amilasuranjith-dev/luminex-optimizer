@@ -1,4 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
+import type { BuildThrottleStatus } from "../../bindings/BuildThrottleStatus";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
@@ -86,5 +87,38 @@ describe("DevToolsView artifact deletion confirmation (A-02)", () => {
       stalenessDays: 30,
     });
     expect(useDevToolsStore.getState().selectedModules.size).toBe(0);
+  });
+});
+
+describe("Build speed status (A-25)", () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    invokeMock.mockImplementation(async (cmd: string): Promise<BuildThrottleStatus | null> => {
+      if (cmd === "get_build_throttle_status") {
+        return {
+          active_build_tool: null,
+          cpu_frequency_percent: null,
+          is_throttled: false,
+          throttle_reason: null,
+        };
+      }
+      return null;
+    });
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+    useSettingsStore.setState((s) => ({
+      settings: { ...s.settings, enable_dev_toolkit: true },
+    }));
+    useDevToolsStore.setState({
+      activeSubTab: "throttle",
+      throttleStatus: null,
+      loadingThrottle: false,
+    });
+  });
+
+  it("shows Unavailable instead of a fabricated 100% CPU frequency", async () => {
+    render(<DevToolsView />);
+
+    expect(await screen.findByText("Unavailable")).toBeInTheDocument();
+    expect(screen.queryByText(/100\.0% of Max/i)).not.toBeInTheDocument();
   });
 });

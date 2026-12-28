@@ -663,18 +663,49 @@ impl AiHubModule {
                     .filter(|v| v.is_finite() && *v >= 0.0);
 
                 if raw.status_code == 422 {
-                    let effective_spend = spend_usd.unwrap_or(row.budget_usd);
-                    let (rem_pct, tokens) = compute_quota_metrics(effective_spend, row.budget_usd);
-                    ClaudeQuotaProbeResult {
-                        key_id: row.id.clone(),
-                        spend_usd: Some(effective_spend),
-                        budget_usd: row.budget_usd,
-                        remaining_pct: Some(rem_pct),
-                        est_tokens_left: Some(tokens),
-                        status: ClaudeKeyStatus::Exhausted,
-                        http_status: Some(raw.status_code),
-                        checked_at_ms,
-                        message: "422 ExceededBudget — key budget exhausted".to_string(),
+                    let body_lower = raw.body_snippet.to_ascii_lowercase();
+                    let budget_related = [
+                        "budget",
+                        "exceeded",
+                        "quota",
+                        "credit",
+                        "limit",
+                        "insufficient",
+                    ]
+                    .iter()
+                    .any(|keyword| body_lower.contains(keyword));
+                    if budget_related {
+                        let effective_spend = spend_usd.unwrap_or(row.budget_usd);
+                        let (rem_pct, tokens) =
+                            compute_quota_metrics(effective_spend, row.budget_usd);
+                        ClaudeQuotaProbeResult {
+                            key_id: row.id.clone(),
+                            spend_usd: Some(effective_spend),
+                            budget_usd: row.budget_usd,
+                            remaining_pct: Some(rem_pct),
+                            est_tokens_left: Some(tokens),
+                            status: ClaudeKeyStatus::Exhausted,
+                            http_status: Some(raw.status_code),
+                            checked_at_ms,
+                            message: "422 ExceededBudget — key budget exhausted".to_string(),
+                        }
+                    } else {
+                        ClaudeQuotaProbeResult {
+                            key_id: row.id.clone(),
+                            spend_usd,
+                            budget_usd: row.budget_usd,
+                            remaining_pct: spend_usd
+                                .map(|s| compute_quota_metrics(s, row.budget_usd).0),
+                            est_tokens_left: spend_usd
+                                .map(|s| compute_quota_metrics(s, row.budget_usd).1),
+                            status: ClaudeKeyStatus::Error,
+                            http_status: Some(raw.status_code),
+                            checked_at_ms,
+                            message: format!(
+                                "HTTP 422 request validation error: {}",
+                                raw.body_snippet
+                            ),
+                        }
                     }
                 } else if raw.status_code == 401 || raw.status_code == 403 {
                     ClaudeQuotaProbeResult {
@@ -709,10 +740,10 @@ impl AiHubModule {
                         )
                     } else {
                         (
-                            Some(100.0),
-                            Some((row.budget_usd * EST_TOKENS_PER_USD) as u64),
-                            ClaudeKeyStatus::Healthy,
-                            "Key reachable (no x-litellm-key-spend header returned)".to_string(),
+                            None,
+                            None,
+                            ClaudeKeyStatus::Unknown,
+                            "Key reachable but x-litellm-key-spend header was missing; spend and remaining quota are unknown".to_string(),
                         )
                     };
                     ClaudeQuotaProbeResult {
@@ -1050,6 +1081,76 @@ mod tests {
                 .and_then(|v| v.as_str()),
             Some("sk-kk-secret-9999")
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    async fn seed_single_key_module(
+        prefix: &str,
+        key_id: &str,
+        raw: RawQuotaResponse,
+    ) -> AppResult<(Arc<AppDb>, std::path::PathBuf, AiHubModule)> {
+        let dir = temp_test_dir(prefix);
+        let db = Arc::new(AppDb::new(dir.join("test.db"))?);
+        let settings_path = dir.join(".claude").join("settings.json");
+        let mock = Arc::new(MockQuotaClient::returning(Ok(raw)));
+        let module = AiHubModule::with_dependencies(db.clone(), mock, settings_path.clone());
+        module
+            .upsert_key(ClaudeKeyInput {
+                id: Some(key_id.to_string()),
+                label: "Probe Key".to_string(),
+                account_email: "dev@gmail.com".to_string(),
+                base_url: "https://api.ai.kodekloud.com".to_string(),
+                api_key: "sk-kk-probe-0001".to_string(),
+                default_model: "claude-haiku-5-5".to_string(),
+                budget_usd: Some(0.50),
+            })
+            .await?;
+        Ok((db, dir, module))
+    }
+
+    #[tokio::test]
+    async fn test_200_without_spend_header_is_unknown_not_full_quota() -> AppResult<()> {
+        let (_db, dir, module) = seed_single_key_module(
+            "luminex_ai_hub_no_spend",
+            "kk-nospend",
+            RawQuotaResponse {
+                status_code: 200,
+                spend_header: None,
+                body_snippet: "{}".to_string(),
+            },
+        )
+        .await?;
+
+        let probe = module.check_quota("kk-nospend").await?;
+        assert_eq!(probe.status, ClaudeKeyStatus::Unknown);
+        assert_eq!(probe.spend_usd, None);
+        assert_eq!(probe.remaining_pct, None);
+        assert!(probe.est_tokens_left.is_none());
+        assert!(probe.message.contains("missing"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_422_validation_error_is_error_not_exhausted() -> AppResult<()> {
+        let (_db, dir, module) = seed_single_key_module(
+            "luminex_ai_hub_422_validation",
+            "kk-invalid-req",
+            RawQuotaResponse {
+                status_code: 422,
+                spend_header: None,
+                body_snippet: "{\"error\":\"messages: field required\"}".to_string(),
+            },
+        )
+        .await?;
+
+        let probe = module.check_quota("kk-invalid-req").await?;
+        assert_eq!(probe.status, ClaudeKeyStatus::Error);
+        assert_eq!(probe.remaining_pct, None);
+        assert!(probe.message.contains("validation"));
 
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())

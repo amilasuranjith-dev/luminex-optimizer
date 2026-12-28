@@ -183,9 +183,80 @@ impl SystemProbe for FakeSystemProbe {
     }
 }
 
+/// Returns today's local calendar date (`YYYY-MM-DD`), used for local-day rollover rollups.
+pub fn local_date_string() -> String {
+    #[cfg(target_os = "windows")]
+    {
+        // SAFETY: GetLocalTime takes no pointers and returns a SYSTEMTIME by value.
+        let st = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        format!("{:04}-{:02}-{:02}", st.wYear, st.wMonth, st.wDay)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        date_string_from_unix_days((secs / 86_400) as i64)
+    }
+}
+
+#[cfg_attr(target_os = "windows", allow(dead_code))]
+fn date_string_from_unix_days(days: i64) -> String {
+    let mut year: i64 = 1970;
+    let mut remaining = days.max(0);
+    loop {
+        let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+        let days_in_year: i64 = if leap { 366 } else { 365 };
+        if remaining < days_in_year {
+            break;
+        }
+        remaining -= days_in_year;
+        year += 1;
+    }
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let month_days = [
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    let mut month = 1;
+    let mut index = 0usize;
+    while let Some(&md) = month_days.get(index) {
+        if remaining < i64::from(md) {
+            break;
+        }
+        remaining -= i64::from(md);
+        month += 1;
+        index += 1;
+    }
+    let day = remaining + 1;
+    format!("{:04}-{:02}-{:02}", year, month, day)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_local_date_helpers() {
+        assert_eq!(date_string_from_unix_days(0), "1970-01-01");
+        assert_eq!(date_string_from_unix_days(19_723), "2024-01-01");
+        let today = local_date_string();
+        assert_eq!(today.len(), 10);
+        assert_eq!(today.as_bytes().get(4), Some(&b'-'));
+        assert_eq!(today.as_bytes().get(7), Some(&b'-'));
+        assert!(today.chars().next().is_some_and(|c| c == '2'));
+    }
 
     #[test]
     fn test_fake_system_probe() {

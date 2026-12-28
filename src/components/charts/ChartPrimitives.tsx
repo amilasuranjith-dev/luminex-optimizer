@@ -48,7 +48,7 @@ export const ChartTooltip = Tooltip;
 interface TooltipPayloadItem {
   name?: string;
   dataKey?: string | number;
-  value?: number | string;
+  value?: number | string | null;
   color?: string;
 }
 
@@ -86,8 +86,13 @@ export const ChartTooltipContent: React.FC<ChartTooltipContentProps> = ({
           const meta = config[key];
           const displayLabel = meta?.label ?? String(entry.name ?? key);
           const color = meta?.color ?? entry.color ?? "#00ff88";
-          const rawVal = entry.value ?? 0;
-          const formatted = valueFormatter ? valueFormatter(rawVal, key) : String(rawVal);
+          const rawVal = entry.value;
+          const formatted =
+            rawVal === null || rawVal === undefined
+              ? "N/A"
+              : valueFormatter
+                ? valueFormatter(rawVal, key)
+                : String(rawVal);
 
           return (
             <div key={`${key}-${idx}`} className="flex items-center justify-between gap-4">

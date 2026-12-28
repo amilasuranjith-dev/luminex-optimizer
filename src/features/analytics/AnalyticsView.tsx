@@ -555,7 +555,7 @@ export const AnalyticsView: React.FC = () => {
                       Memory: {s.ram_percent.toFixed(1)}%
                     </span>
                     <span className="text-luminex-accent font-semibold">
-                      Graphics: {s.gpu_percent.toFixed(1)}%
+                      Graphics: {s.gpu_percent !== null ? `${s.gpu_percent.toFixed(1)}%` : "N/A"}
                     </span>
                   </div>
                 </div>

@@ -133,7 +133,7 @@ const MOCK_HOSTS_PROFILES: HostsProfile[] = [
 
 const MOCK_THROTTLE: BuildThrottleStatus = {
   active_build_tool: "cargo.exe",
-  cpu_frequency_percent: 100.0,
+  cpu_frequency_percent: null,
   is_throttled: false,
   throttle_reason: null,
 };

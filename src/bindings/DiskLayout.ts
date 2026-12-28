@@ -2,4 +2,12 @@
 import type { PartitionGap } from "./PartitionGap";
 import type { PartitionInfo } from "./PartitionInfo";
 
-export type DiskLayout = { disk_index: number, name: string, total_bytes: bigint, bus_type: string, partitions: Array<PartitionInfo>, unallocated_gaps: Array<PartitionGap>, };
+export type DiskLayout = { disk_index: number, name: string, total_bytes: bigint, bus_type: string, 
+/**
+ * `true` only when the raw on-disk partition table was read successfully.
+ */
+layout_verified: boolean, 
+/**
+ * `true` when this layout is built from mounted-volume extents only and gaps are unknown.
+ */
+is_estimated: boolean, partitions: Array<PartitionInfo>, unallocated_gaps: Array<PartitionGap>, };

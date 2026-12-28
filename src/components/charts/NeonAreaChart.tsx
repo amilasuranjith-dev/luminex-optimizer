@@ -16,7 +16,7 @@ export interface NeonAreaSeries {
 }
 
 export interface NeonAreaChartProps {
-  data: Array<Record<string, string | number>>;
+  data: Array<Record<string, string | number | null>>;
   xKey: string;
   series: NeonAreaSeries[];
   height?: number;

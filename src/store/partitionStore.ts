@@ -32,6 +32,8 @@ const MOCK_DISKS: DiskLayout[] = [
     name: "PhysicalDrive0 (NVMe Samsung 980 PRO 1TB)",
     total_bytes: BigInt(1000204886016),
     bus_type: "NVMe",
+    layout_verified: true,
+    is_estimated: false,
     partitions: [
       {
         partition_number: 1,

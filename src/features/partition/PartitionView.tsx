@@ -109,7 +109,7 @@ export const PartitionView: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs font-mono">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-mono">
           <div className="p-3 bg-luminex-surface/60 rounded border border-luminex-border/50 flex items-center space-x-3">
             {preflight?.on_ac_power ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-400" />
@@ -137,15 +137,61 @@ export const PartitionView: React.FC = () => {
           </div>
 
           <div className="p-3 bg-luminex-surface/60 rounded border border-luminex-border/50 flex items-center space-x-3">
-            {preflight?.ntfs_dirty_bit_clear ? (
+            {preflight?.ntfs_dirty_bit_clear === true ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-            ) : (
+            ) : preflight?.ntfs_dirty_bit_clear === false ? (
               <XCircle className="w-5 h-5 text-red-400" />
+            ) : (
+              <HelpCircle className="w-5 h-5 text-amber-400" />
             )}
             <div>
               <div className="text-luminex-textMuted text-[10px]">DRIVE HEALTH</div>
               <div className="font-bold text-luminex-text">
-                {preflight?.ntfs_dirty_bit_clear ? "Looks good" : "Check recommended"}
+                {preflight?.ntfs_dirty_bit_clear === true
+                  ? "Looks good"
+                  : preflight?.ntfs_dirty_bit_clear === false
+                    ? "Check recommended"
+                    : "Unknown"}
+              </div>
+            </div>
+          </div>
+
+          <div className="p-3 bg-luminex-surface/60 rounded border border-luminex-border/50 flex items-center space-x-3">
+            {preflight?.bitlocker_active === true ? (
+              <AlertTriangle className="w-5 h-5 text-amber-400" />
+            ) : preflight?.bitlocker_active === false ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+            ) : (
+              <HelpCircle className="w-5 h-5 text-amber-400" />
+            )}
+            <div>
+              <div className="text-luminex-textMuted text-[10px]">ENCRYPTION</div>
+              <div className="font-bold text-luminex-text">
+                {preflight?.bitlocker_active === true
+                  ? "BitLocker active"
+                  : preflight?.bitlocker_active === false
+                    ? "BitLocker off"
+                    : "Unknown"}
+              </div>
+            </div>
+          </div>
+
+          <div className="p-3 bg-luminex-surface/60 rounded border border-luminex-border/50 flex items-center space-x-3">
+            {preflight?.pending_reboot === true ? (
+              <AlertTriangle className="w-5 h-5 text-amber-400" />
+            ) : preflight?.pending_reboot === false ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+            ) : (
+              <HelpCircle className="w-5 h-5 text-amber-400" />
+            )}
+            <div>
+              <div className="text-luminex-textMuted text-[10px]">RESTART</div>
+              <div className="font-bold text-luminex-text">
+                {preflight?.pending_reboot === true
+                  ? "Restart needed"
+                  : preflight?.pending_reboot === false
+                    ? "No restart pending"
+                    : "Unknown"}
               </div>
             </div>
           </div>
@@ -207,11 +253,21 @@ export const PartitionView: React.FC = () => {
             </div>
           </div>
 
+          {!selectedDisk.layout_verified && (
+            <div className="p-3 rounded border border-amber-600/40 bg-amber-950/30 text-amber-200 text-[11px] font-mono flex items-start gap-2">
+              <ShieldAlert className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
+              <span>
+                Elevation required for raw physical partition table (showing mounted volumes
+                only; unallocated gaps unknown)
+              </span>
+            </div>
+          )}
+
           {/* Disk Partition Bar */}
           <div className="space-y-2">
             <div className="text-[11px] font-mono text-luminex-textMuted flex items-center justify-between">
               <span>DRIVE SECTIONS AND FREE SPACE</span>
-              <span>FREE SPACE GAPS</span>
+              <span>{selectedDisk.layout_verified ? "FREE SPACE GAPS" : "FREE SPACE UNKNOWN"}</span>
             </div>
 
             <div className="h-14 bg-black/60 rounded border border-luminex-border/80 flex p-1 space-x-1 overflow-x-auto">
