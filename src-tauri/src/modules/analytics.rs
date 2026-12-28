@@ -23,19 +23,33 @@ impl AnalyticsModule {
         }
     }
 
+    fn ensure_running(&self) -> AppResult<()> {
+        if self.health() == ModuleHealth::Disabled {
+            return Err(AppError::Module {
+                id: "analytics".to_string(),
+                reason: "Analytics module is disabled in Settings".to_string(),
+            });
+        }
+        Ok(())
+    }
+
     pub async fn get_summary(&self) -> AppResult<AnalyticsSummary> {
+        self.ensure_running()?;
         self.db.get_analytics_summary()
     }
 
     pub async fn get_network_trends(&self, days: u32) -> AppResult<Vec<NetworkTrendPoint>> {
+        self.ensure_running()?;
         self.db.get_network_trends(days)
     }
 
     pub async fn get_cleaner_trends(&self, days: u32) -> AppResult<Vec<CleanerTrendPoint>> {
+        self.ensure_running()?;
         self.db.get_cleaner_trends(days)
     }
 
     pub async fn get_system_trends(&self, limit: u32) -> AppResult<Vec<SystemTrendPoint>> {
+        self.ensure_running()?;
         self.db.get_system_trends(limit)
     }
 
@@ -45,10 +59,12 @@ impl AnalyticsModule {
         clean_days: u32,
         telem_days: u32,
     ) -> AppResult<PruneResult> {
+        self.ensure_running()?;
         self.db.prune_analytics(net_days, clean_days, telem_days)
     }
 
     pub async fn export(&self, format: &str) -> AppResult<String> {
+        self.ensure_running()?;
         if format != "csv" && format != "json" {
             return Err(AppError::Validation(format!(
                 "Invalid export format '{}'. Only 'json' and 'csv' are supported.",
@@ -90,7 +106,7 @@ impl LuminexModule for AnalyticsModule {
                         break;
                     }
                     _ = interval.tick() => {
-                        if let Some(snap) = telemetry.get_snapshot() {
+                        if let Ok(Some(snap)) = telemetry.get_snapshot() {
                             let cpu_pct = snap.cpu_memory.cpu_usage_pct;
                             let ram_pct = snap.cpu_memory.ram_usage_pct;
                             let gpu_pct = snap.gpu.engine_usage_pct;
@@ -165,6 +181,40 @@ mod tests {
         assert_eq!(module.health(), ModuleHealth::Disabled);
 
         let _ = std::fs::remove_file(&db_path);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_analytics_disabled_rejects_operational_calls() -> AppResult<()> {
+        let db = Arc::new(AppDb::new_in_memory()?);
+        let telemetry = Arc::new(TelemetryModule::for_test());
+        let module = AnalyticsModule::new(db, telemetry);
+        assert_eq!(module.health(), ModuleHealth::Disabled);
+
+        assert!(matches!(
+            module.get_summary().await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.get_network_trends(7).await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.get_cleaner_trends(7).await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.get_system_trends(10).await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.prune(7, 7, 7).await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.export("json").await,
+            Err(AppError::Module { .. })
+        ));
         Ok(())
     }
 }

@@ -1,4 +1,4 @@
-use crate::core::error::AppResult;
+use crate::core::error::{AppError, AppResult};
 use crate::core::module::{LuminexModule, ModuleContext, ModuleHealth};
 #[cfg(test)]
 use luminex_platform::FakeNetworkProbe;
@@ -71,21 +71,42 @@ impl NetworkRadarModule {
         Self::with_probe(Arc::new(FakeNetworkProbe::new()))
     }
 
-    pub fn get_snapshot(&self) -> Option<NetworkSnapshot> {
-        self.watch_rx.borrow().clone()
-    }
-
-    pub fn get_history(&self) -> Vec<NetworkSnapshot> {
-        let guard = self.history.lock();
-        guard.iter().cloned().collect()
-    }
-
-    pub fn get_adapters(&self) -> Vec<RawAdapterSample> {
-        if let Some(snap) = self.get_snapshot() {
-            snap.adapters
-        } else {
-            Vec::new()
+    fn ensure_running(&self) -> AppResult<()> {
+        if self.health() == ModuleHealth::Disabled {
+            return Err(AppError::Module {
+                id: "network_radar".to_string(),
+                reason: "Network Radar module is disabled in Settings".to_string(),
+            });
         }
+        Ok(())
+    }
+
+    pub fn get_snapshot(&self) -> AppResult<Option<NetworkSnapshot>> {
+        self.ensure_running()?;
+        Ok(self.watch_rx.borrow().clone())
+    }
+
+    pub fn get_history(&self) -> AppResult<Vec<NetworkSnapshot>> {
+        self.ensure_running()?;
+        let guard = self.history.lock();
+        Ok(guard.iter().cloned().collect())
+    }
+
+    pub fn get_adapters(&self) -> AppResult<Vec<RawAdapterSample>> {
+        self.ensure_running()?;
+        match self.get_snapshot()? {
+            Some(snap) => Ok(snap.adapters),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    pub fn get_daily_usage(
+        &self,
+        db: &crate::storage::db::AppDb,
+        date: &str,
+    ) -> AppResult<Option<crate::storage::db::DailyNetworkUsage>> {
+        self.ensure_running()?;
+        db.get_daily_network_usage(date)
     }
 }
 
@@ -369,6 +390,29 @@ mod tests {
             let stop_res = module.stop().await;
             assert!(stop_res.is_ok());
             assert_eq!(module.health(), ModuleHealth::Disabled);
+        }
+    }
+
+    #[test]
+    fn test_network_radar_disabled_rejects_operational_calls() {
+        let module = NetworkRadarModule::for_test();
+        assert_eq!(module.health(), ModuleHealth::Disabled);
+        assert!(matches!(
+            module.get_snapshot(),
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(module.get_history(), Err(AppError::Module { .. })));
+        assert!(matches!(
+            module.get_adapters(),
+            Err(AppError::Module { .. })
+        ));
+        let db_res = AppDb::new_in_memory();
+        assert!(db_res.is_ok());
+        if let Ok(db) = db_res {
+            assert!(matches!(
+                module.get_daily_usage(&db, "2026-01-01"),
+                Err(AppError::Module { .. })
+            ));
         }
     }
 }

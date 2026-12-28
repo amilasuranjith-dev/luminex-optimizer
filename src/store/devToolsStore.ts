@@ -20,13 +20,15 @@ interface DevToolsState {
   modulesError: string | null;
   selectedModules: Set<string>;
   dryRunModules: boolean;
+  stalenessDays: number;
   lastSweepReport: CleanExecutionReport | null;
 
   scanArtifacts: (stalenessDays?: number) => Promise<void>;
+  setStalenessDays: (days: number) => void;
   toggleModuleSelection: (artifactId: string) => void;
   selectAllModules: (select: boolean) => void;
   setDryRunModules: (dryRun: boolean) => void;
-  cleanSelectedArtifacts: () => Promise<boolean>;
+  cleanSelectedArtifacts: (confirmed?: boolean) => Promise<boolean>;
 
   // 2. PATH Doctor
   pathReport: PathDoctorReport | null;
@@ -147,10 +149,18 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
   artifactPlanId: null,
   selectedModules: new Set(),
   dryRunModules: true,
+  stalenessDays: 90,
   lastSweepReport: null,
 
-  scanArtifacts: async (stalenessDays = 14) => {
-    set({ scanningModules: true, modulesError: null, lastSweepReport: null });
+  scanArtifacts: async (stalenessDaysInput) => {
+    // Keep the user's chosen threshold across manual refreshes and post-sweep reloads.
+    const stalenessDays = stalenessDaysInput ?? get().stalenessDays;
+    set({
+      scanningModules: true,
+      modulesError: null,
+      lastSweepReport: null,
+      stalenessDays,
+    });
     try {
       if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
         const { invoke } = await import("@tauri-apps/api/core");
@@ -162,7 +172,8 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         set({
           modules: preview.candidates,
           artifactPlanId: preview.plan_id,
-          selectedModules: new Set(preview.candidates.map((c) => c.artifact_id)),
+          // Never auto-select folders: destructive deletes require an explicit pick + confirm.
+          selectedModules: new Set(),
           scanningModules: false,
         });
       } else {
@@ -181,6 +192,8 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
       });
     }
   },
+
+  setStalenessDays: (stalenessDays) => set({ stalenessDays }),
 
   toggleModuleSelection: (artifactId) => {
     const s = new Set(get().selectedModules);
@@ -202,12 +215,17 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
 
   setDryRunModules: (dryRunModules) => set({ dryRunModules }),
 
-  cleanSelectedArtifacts: async () => {
+  cleanSelectedArtifacts: async (confirmed = false) => {
+    // Real (non-dry-run) deletion requires an explicit confirmation step.
+    const dryRun = get().dryRunModules;
+    if (!dryRun && !confirmed) return false;
+
     // Execute sends only the plan id and selected artifact ids. Never paths.
     const planId = get().artifactPlanId;
     const artifactIds = Array.from(get().selectedModules);
     if (!planId || artifactIds.length === 0) return false;
 
+    const stalenessDays = get().stalenessDays;
     set({ cleaningModules: true, modulesError: null });
     try {
       if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
@@ -215,11 +233,11 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         const report = await invoke<CleanExecutionReport>("execute_artifact_sweep", {
           planId,
           artifactIds,
-          dryRun: get().dryRunModules,
+          dryRun,
         });
         set({ cleaningModules: false, selectedModules: new Set() });
-        // Re-scan creates a fresh plan; keep the report visible after the refresh.
-        await get().scanArtifacts();
+        // Re-scan preserves the chosen threshold and creates a fresh plan with no selection.
+        await get().scanArtifacts(stalenessDays);
         set({ lastSweepReport: report });
         return true;
       }

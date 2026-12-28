@@ -4,7 +4,9 @@
 //! directory is a regenerable cache (for example `target` next to `Cargo.toml`). Source trees,
 //! `.git`, `.env`, `.claude`, SDK homes, and projects with recent activity are never candidates.
 
-use crate::cleaner::{get_dir_size_bounded, is_path_protected, is_reparse_point};
+use crate::cleaner::{
+    directory_has_protected_content, get_dir_size_bounded, is_path_protected, is_reparse_point,
+};
 use crate::{PlatformError, PlatformResult};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -172,7 +174,16 @@ fn evaluate_candidate(
     staleness_days: u32,
     now_ms: u64,
 ) -> Option<DevArtifactCandidate> {
-    if is_path_protected(artifact).0 || is_path_protected(project).0 {
+    if is_path_protected(artifact).0
+        || is_path_protected(project).0
+        || is_reparse_point(artifact)
+        || is_reparse_point(project)
+    {
+        return None;
+    }
+    if directory_has_protected_content(artifact).0 {
+        // Any nested .git/.env/.claude/.ssh/.gnupg/SDK home or reparse point shields the
+        // entire artifact directory from being counted as a cleanable candidate.
         return None;
     }
     let last = project_last_activity_ms(project);
@@ -272,6 +283,14 @@ pub fn validate_dev_artifact(
     }
     if !artifact.exists() {
         return Ok(0);
+    }
+    let (has_protected, reason) = directory_has_protected_content(artifact);
+    if has_protected {
+        return Err(PlatformError::ProtectedProcess(format!(
+            "Developer Shield prevented deletion of {}: {}",
+            artifact.display(),
+            reason
+        )));
     }
     let Some(current) = evaluate_candidate(project, artifact, kind, staleness_days, now_ms) else {
         // No longer stale, or activity can no longer be proven.
@@ -460,5 +479,56 @@ mod tests {
             "source must survive"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn artifact_with_nested_git_or_env_is_never_scanned_or_deleted() {
+        for (tag, nested) in [
+            ("nested_git", "proj/node_modules/sub/.git/config"),
+            ("nested_env", "proj/node_modules/sub/.env.production"),
+        ] {
+            let root = temp_project(
+                tag,
+                &[
+                    "proj/package.json",
+                    "proj/node_modules/pkg/index.js",
+                    nested,
+                    "proj/src/main.ts",
+                ],
+            );
+            let proj = root.join("proj");
+            let now = project_last_activity_ms(&proj);
+            let later = now + 30 * DAY;
+
+            let found = scan_dev_artifacts(std::slice::from_ref(&root), 14, later);
+            assert!(
+                found.is_empty(),
+                "artifact containing nested {nested} must not be listed"
+            );
+
+            let del = delete_dev_artifact(
+                &proj,
+                &proj.join("node_modules"),
+                ArtifactKind::NodeModules,
+                14,
+                later,
+            );
+            assert!(
+                matches!(del, Err(PlatformError::ProtectedProcess(_))),
+                "artifact containing nested {nested} must be refused"
+            );
+            assert!(
+                proj.join("node_modules").exists(),
+                "refused directory must stay on disk"
+            );
+            assert!(
+                proj.join("node_modules")
+                    .join("pkg")
+                    .join("index.js")
+                    .exists(),
+                "nested artifact content must survive refusal"
+            );
+            let _ = std::fs::remove_dir_all(&root);
+        }
     }
 }

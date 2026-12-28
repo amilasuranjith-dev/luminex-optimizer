@@ -132,7 +132,18 @@ impl DevToolkitModule {
         }
     }
 
+    fn ensure_running(&self) -> AppResult<()> {
+        if self.health() == ModuleHealth::Disabled {
+            return Err(AppError::Module {
+                id: "dev_toolkit".to_string(),
+                reason: "Dev Toolkit module is disabled in Settings".to_string(),
+            });
+        }
+        Ok(())
+    }
+
     pub async fn diagnose_path(&self) -> AppResult<PathDoctorReport> {
+        self.ensure_running()?;
         let raw_path = self
             .probe
             .read_user_path()
@@ -175,6 +186,7 @@ impl DevToolkitModule {
     }
 
     pub async fn apply_path_clean(&self, proposed_path: &str) -> AppResult<()> {
+        self.ensure_running()?;
         let current = self
             .probe
             .read_user_path()
@@ -201,6 +213,7 @@ impl DevToolkitModule {
     }
 
     pub async fn rollback_path(&self) -> AppResult<String> {
+        self.ensure_running()?;
         let previous = {
             let mut backups = self.path_backups.lock();
             backups.pop()
@@ -222,6 +235,7 @@ impl DevToolkitModule {
     }
 
     pub async fn get_hosts_profiles(&self) -> AppResult<Vec<HostsProfile>> {
+        self.ensure_running()?;
         let content = self
             .probe
             .read_hosts_file()
@@ -232,6 +246,7 @@ impl DevToolkitModule {
     }
 
     pub async fn save_hosts_profiles(&self, profiles: Vec<HostsProfile>) -> AppResult<()> {
+        self.ensure_running()?;
         let current_content = self
             .probe
             .read_hosts_file()
@@ -256,6 +271,7 @@ impl DevToolkitModule {
         search_roots: Vec<String>,
         staleness_days: u32,
     ) -> AppResult<ArtifactPreview> {
+        self.ensure_running()?;
         if staleness_days == 0 || staleness_days > MAX_STALENESS_DAYS {
             return Err(AppError::Validation(format!(
                 "Staleness threshold must be between 1 and {} days",
@@ -314,6 +330,7 @@ impl DevToolkitModule {
         artifact_ids: Vec<String>,
         dry_run: bool,
     ) -> AppResult<CleanExecutionReport> {
+        self.ensure_running()?;
         let now = now_ms();
         let plan = {
             let mut plans = self.artifact_plans.lock();
@@ -424,6 +441,7 @@ impl DevToolkitModule {
     }
 
     pub async fn get_build_throttle_status(&self) -> AppResult<BuildThrottleStatus> {
+        self.ensure_running()?;
         self.probe
             .get_build_throttle_status()
             .await
@@ -476,11 +494,21 @@ impl LuminexModule for DevToolkitModule {
 mod tests {
     use super::*;
     use luminex_platform::FakeDevToolkitProbe;
+    use tokio_util::sync::CancellationToken;
+
+    async fn start_module(module: &DevToolkitModule) -> AppResult<()> {
+        let ctx = ModuleContext {
+            cancel_token: CancellationToken::new(),
+            db: AppDb::new_in_memory()?,
+        };
+        module.start(ctx).await
+    }
 
     #[tokio::test]
     async fn test_dev_toolkit_path_diagnose_and_rollback() -> AppResult<()> {
         let probe = Arc::new(FakeDevToolkitProbe::new());
         let module = DevToolkitModule::with_probe(probe, Arc::new(AppDb::new_in_memory()?));
+        start_module(&module).await?;
 
         let report = module.diagnose_path().await?;
         assert_eq!(report.total_count, 5);
@@ -513,6 +541,7 @@ mod tests {
     async fn test_dev_toolkit_hosts_management() -> AppResult<()> {
         let probe = Arc::new(FakeDevToolkitProbe::new());
         let module = DevToolkitModule::with_probe(probe, Arc::new(AppDb::new_in_memory()?));
+        start_module(&module).await?;
 
         let profiles = module.get_hosts_profiles().await?;
         assert_eq!(profiles.len(), 0);
@@ -536,6 +565,49 @@ mod tests {
             assert!(first.enabled);
         }
 
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_dev_toolkit_disabled_rejects_operational_calls() -> AppResult<()> {
+        let module = DevToolkitModule::with_probe(
+            Arc::new(FakeDevToolkitProbe::new()),
+            Arc::new(AppDb::new_in_memory()?),
+        );
+        assert_eq!(module.health(), ModuleHealth::Disabled);
+
+        assert!(matches!(
+            module.diagnose_path().await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.apply_path_clean("C:\\Windows").await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.rollback_path().await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.get_hosts_profiles().await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.save_hosts_profiles(vec![]).await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.preview_artifact_sweep(vec![], 14).await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.execute_artifact_sweep("plan", vec![], true).await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.get_build_throttle_status().await,
+            Err(AppError::Module { .. })
+        ));
         Ok(())
     }
 }
@@ -572,6 +644,14 @@ mod artifact_sweep_tests {
         Ok(DevToolkitModule::with_probe(fake, db))
     }
 
+    async fn start_module(module: &DevToolkitModule) -> AppResult<()> {
+        let ctx = ModuleContext {
+            cancel_token: tokio_util::sync::CancellationToken::new(),
+            db: AppDb::new_in_memory()?,
+        };
+        module.start(ctx).await
+    }
+
     #[tokio::test]
     async fn preview_assigns_ids_and_stores_plan() -> AppResult<()> {
         let fake = Arc::new(FakeDevToolkitProbe::new());
@@ -579,6 +659,7 @@ mod artifact_sweep_tests {
             .lock()
             .push(fixture("", "E:\\Projects\\old-app"));
         let module = module_with(fake)?;
+        start_module(&module).await?;
         let root = temp_workspace("preview");
         let preview = module
             .preview_artifact_sweep(vec![root.to_string_lossy().to_string()], 14)
@@ -598,6 +679,7 @@ mod artifact_sweep_tests {
     #[tokio::test]
     async fn preview_refuses_drive_roots_relative_paths_and_bad_thresholds() -> AppResult<()> {
         let module = module_with(Arc::new(FakeDevToolkitProbe::new()))?;
+        start_module(&module).await?;
         assert!(module
             .preview_artifact_sweep(vec!["E:\\".to_string()], 14)
             .await
@@ -627,6 +709,7 @@ mod artifact_sweep_tests {
             .lock()
             .push(fixture("", "E:\\Projects\\old-app"));
         let module = module_with(fake)?;
+        start_module(&module).await?;
         let root = temp_workspace("execute");
         let preview = module
             .preview_artifact_sweep(vec![root.to_string_lossy().to_string()], 14)
@@ -666,6 +749,7 @@ mod artifact_sweep_tests {
     #[tokio::test]
     async fn expired_plan_is_refused() -> AppResult<()> {
         let module = module_with(Arc::new(FakeDevToolkitProbe::new()))?;
+        start_module(&module).await?;
         module.artifact_plans.lock().insert(
             "expired-plan".to_string(),
             StoredArtifactPlan {
