@@ -1,41 +1,73 @@
 # Luminex Optimizer — Project Progress & Slice Tracking
 
-Last Updated: 2026-12-05
+Last Updated: 2026-12-28 (synced with `main` at `67d59b9`)
+
+Specification: [LUMINEX-SRS.md](LUMINEX-SRS.md) v3.1. IDs such as **A-03** refer to its Appendix A.
 
 ---
 
 ## 1. Vertical Slice Status Table
 
-| Slice | Name | Scope & Summary | Status | Verified Date | Notes |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **S00** | **Foundation** | Workspace, lints, verify gate, error types, settings DB, supervisor, tray destroy-window, theme shell, baseline spike | **VERIFIED** | 2026-10-10 | Gate exit 0, Rust 24.5MB baseline, ADR 0002 ts-rs |
-| **S01** | **Telemetry** | CPU/RAM live gauges (S01a), GPU via PDH + NVML (S01b), temperatures with honest labelling (S01c) | **VERIFIED** | 2026-10-10 | Gate exit 0, 60s sparklines, kill-switch 0% CPU, NVML fallback |
-| **S02** | **Network Radar** | Adapter classifier, physical vs tunnel de-duplication, SQLite daily usage logging | **VERIFIED** | 2026-10-10 | Gate exit 0, Dual-stream NetMod/WireGuard de-duplication, SQLite daily logging |
-| **S03** | **Port Hunter** | TCP/UDP socket table, process details resolution, kill ladder, protected deny-list | **VERIFIED** | 2026-10-10 | Gate exit 0, Two-phase stored kill plans, PID-reuse protection, secret redaction |
-| **S04** | **Cleaner** | Dev Shield allowlist/deny-list pipeline, junk scanning, preview/execute stored plan, audit log | **VERIFIED** | 2026-10-10 | Gate exit 0, Developer Shield deny-list, preview plan TTL, audit ledger |
-| **S05** | **Dev Toolkit** | node_modules sweeper, PATH doctor, hosts switcher, build compile throttle monitor | **VERIFIED** | 2026-10-10 | Gate exit 0, PATH doctor with REG_EXPAND_SZ preservation, node_modules sweeper, Hosts switcher |
-| **S06** | **Analytics** | SQLite historical analytics, retention pruning, bandwidth trends, pure SVG charts | **VERIFIED** | 2026-10-10 | Gate exit 0, pure SVG charts, RFC 4180 CSV & JSON export, configurable pruning & VACUUM |
-| **S07** | **Hardening & Release** | Capabilities audit, CSP, code signing, installer packaging, 8-hour soak test | **VERIFIED** | 2026-10-10 | Full gate exit 0, hardened CSP, release profile optimized, cargo deny/audit clean |
-| **S08** | **Partition (Gated)** | S08.0 Feasibility ADR spike → Tier 0 Read-Only Layout Analysis → Tier 1 Adjacent unallocated space resize | **VERIFIED (Tier 0)** | 2026-10-10 | Gate exit 0, ADR 0003 accepted, Tier 0 Read-Only Diagnostic verified, Tier 1/2 write operations strictly gated |
-| **S09** | **UI Redesign (v1)** | Initial Windows 11 app shell, light/dark themes | **SUPERSEDED BY S10** | 2026-10-11 | Replaced by S10 Cyber-Emerald Gaming HUD overhaul (`docs/V3-EXPANSION-PLAN.md`) |
-| **S10** | **Gaming HUD & `shadcn` Charts** | Locked Dark Cyber-Emerald Gaming HUD (`#00ff88`), `shadcn/ui` + `Recharts` radial speedometers & neon area graphs, remove debug cards | **READY FOR APPROVAL** | 2026-12-04 | Locked `#05080d`/`#00ff88` HUD, `RadialGaugeMeter`/`NeonAreaChart`/`QuotaBarChart`/`StorageDonutChart`, debug cards moved to Settings → Advanced |
-| **S11** | **Multi-Stack Dev Sweeper** | Safe dev cache cleaner for stale `.next`, `target` (Rust), `dist`, `.turbo`, `.gradle` alongside `node_modules` | **PLANNED** | — | Extends S04/S05 Developer Shield |
-| **S12** | **Claude 5x API Key Switcher** | Manage 5+ KodeKloud keys + Google email labels, live `x-litellm-key-spend` token radial meters, 1-click `~/.claude/settings.json` switch | **READY FOR APPROVAL** | 2026-12-04 | `ai_hub` Rust module, SQLite v5 migration, `reqwest` probe (`422`/`401`/timeout), atomic `.bak` switcher, `enable_ai_hub` kill-switch |
-| **S13** | **AI Branding & Content Studio** | Harvest `learning-vault` + `CAREER-HUB` + `git log` → Gemini Free + Haiku 5.5 pipeline → LinkedIn/FB/IG posts & 30-45s Reel scripts | **PLANNED** | — | Token-saving hybrid AI flow |
-| **S14** | **Daily Hub & VPN Quota** | Two-way `CAREER-HUB` (`TODAY.md`/`GOALS.md`) UI + live Azure Pune & AWS Sydney 95 GB VPN quota radial gauges | **READY FOR APPROVAL** | 2026-12-05 | Full verification gate passed 10/10; Rust tests 88 + 84, frontend 42; release check passed with zero warnings. Live SSH and manual UI/resource checks remain unverified. |
+**Status meaning:** *VERIFIED* = merged and checked when its slice closed. *MERGED* = live on `main`, with manual checks or fixes still open. *SUPERSEDED* = replaced by a later slice.
+
+| Slice | Name | Scope & Summary | Status | Date | Notes | Open issues |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **S00** | **Foundation** | Workspace, lints, verify gate, error types, settings database, supervisor, tray, theme shell | **VERIFIED** | 2026-10-10 | 24.5 MB Rust baseline, ADR 0002 | A-04, A-17, A-18, A-19, A-26 |
+| **S01** | **Telemetry** | CPU and RAM gauges, NVIDIA GPU through NVML, honest temperature labels | **VERIFIED** | 2026-10-10 | NVML checks on real hardware listed in `UNVERIFIED.md` | A-25 |
+| **S02** | **Network Radar** | Adapter classifier, physical and tunnel de-duplication, daily usage | **VERIFIED** | 2026-10-10 | Live VPN check listed in `UNVERIFIED.md` | A-21 |
+| **S03** | **Port Hunter** | Socket table, process details, two-step stop, protected list | **VERIFIED** | 2026-10-10 | Stored plans, PID-reuse protection | A-09, A-12, A-22 |
+| **S04** | **Cleaner** | Developer Shield, junk scan, stored plan, audit log | **VERIFIED** | 2026-10-10 | 10-minute single-use plans | **A-01**, A-20 |
+| **S05** | **Dev Toolkit** | PATH Doctor, hosts profiles, build monitor | **VERIFIED** | 2026-10-10 | The `node_modules` sweeper was replaced by S11 | A-10, A-11, A-25 |
+| **S06** | **Analytics** | History, pruning, trends, CSV and JSON export | **VERIFIED** | 2026-10-10 | Charts moved to Recharts in S10 | A-20, A-29 |
+| **S07** | **Hardening & Release** | Capabilities, CSP, release profile, dependency audits | **VERIFIED** | 2026-10-10 | Audits passed then; new advisories now fail the gate | A-23, A-32 |
+| **S08** | **Partition (Tier 0)** | Read-only layout, safety report, simulation | **VERIFIED (Tier 0)** | 2026-10-10 | Off by default; writes gated by ADR 0003 | **A-05**, A-03 |
+| **S09** | **UI Redesign (v1)** | First Windows 11 shell | **SUPERSEDED BY S10** | 2026-10-11 | No separate code remains | — |
+| **S10** | **Gaming HUD & Charts** | Cyber-Emerald theme, Recharts gauges and graphs | **MERGED** | 2026-12-04 | Commit `320e3a2` | A-33 |
+| **S11** | **Multi-Stack Dev Sweeper** | Idle `node_modules`, `.next`, `.turbo`, `.vite`, `dist`, `build`, `target`, `.gradle` | **MERGED** | 2026-12-05 | Commit `afb377d`; no slice file or report was written | **A-01**, **A-02**, A-24 |
+| **S12** | **Claude Key Switcher** | Stored keys, budget check, one-click switch with backup | **MERGED** | 2026-12-04 | Commit `320e3a2`; migration v5 | A-08, A-15, A-27 |
+| **S13** | **AI Writing Studio** | Notes and Git history → Gemini → Claude → drafts | **MERGED** | 2026-12-05 | Commit `449c27d`; migration v6; no slice file or report was written | **A-06**, A-07, A-14, A-28 |
+| **S14** | **Daily Hub & VPN Quota** | `TODAY.md` and `GOALS.md` editing, VPN usage over SSH | **MERGED** | 2026-12-05 | Commit `8aa0ddd`; migration v7. Live SSH and manual resource checks remain unverified | A-13, A-14, A-31 |
+
+**A-03** (kill-switches not enforced for every command) affects S01–S06, S08 and S11.
 
 ---
 
-## 2. Parking Lot (Ideas & Enhancements)
+## 2. Quality Gate — 2026-12-28
 
-* [ ] **Docker Engine Direct Probe:** In S04, connect directly via Windows Named Pipe (`//./pipe/docker_engine`) instead of CLI invocation for faster volume stats if Docker is running.
-* [ ] **Custom Process Groups:** In S03, allow grouping related processes (e.g. all Flutter and Dart processes) into a single logical tree card.
-* [ ] **Quick Profile Presets:** In S00/Settings, introduce presets like "Maximum Power Dev" (polling every 1s) vs "Minimal Silent Mode" (polling every 10s).
-* [ ] **WSL2 VHDX Compaction Guide:** In S04, offer a guided step-by-step trigger for `wsl --shutdown` and `diskpart` compact for WSL disks.
+`scripts/verify.ps1` (full run) **failed with exit code 1**: 7 of 10 steps pass.
+
+| Result | Steps |
+| :--- | :--- |
+| Pass | `cargo fmt`, `cargo clippy`, `cargo test` (88 + 84), `tsc`, `eslint`, `vitest` (42), forbidden patterns |
+| Fail | `cargo audit`, `cargo deny`, `npm audit` |
+
+All three failures are published dependency advisories, not code or test failures. `cargo check --release --workspace` passes.
 
 ---
 
-## 3. Open Questions & Technical Spikes
+## 3. Audit — 2026-12-28
 
-1. **WebView2 Dynamic Window Recreation Latency:** Measure exact paint time when recreating the WebView2 window from tray mode on Windows 10/11 machines to ensure it meets the $<1.5\text{ s}$ target under cold conditions.
-2. **`cargo-deny` Pre-installation:** Completed. `cargo-deny v0.20` installed and full gate passed.
+The full-codebase audit recorded 34 items: 6 high, 19 medium, 8 low and 1 informational. No application code was changed. Suggested order of work:
+
+- [ ] **Data loss and trust:** A-01, A-02, A-03, A-05
+- [ ] **Broken features:** A-04, A-06, A-16, A-19
+- [ ] **Security:** A-07, A-08, A-09, A-10, A-11, A-23
+- [ ] **Reliability and accuracy:** A-12 to A-15, A-17, A-18, A-20 to A-22, A-24, A-25
+- [ ] **Clean-up:** A-26 to A-34
+
+---
+
+## 4. Parking Lot (Ideas & Enhancements)
+
+* [ ] **Docker Engine Direct Probe:** In S04, connect through the Windows named pipe `//./pipe/docker_engine` for faster volume statistics.
+* [ ] **Custom Process Groups:** In S03, group related processes, such as Flutter and Dart, into one card.
+* [ ] **Quick Profile Presets:** In Settings, offer presets such as "Maximum Power Dev" (1 s) and "Minimal Silent Mode" (10 s).
+* [ ] **WSL2 VHDX Compaction Guide:** In S04, guide the user through `wsl --shutdown` and disk compaction.
+
+---
+
+## 5. Open Questions & Technical Spikes
+
+1. **Window recreation time:** Measure how long the window takes to reopen from the tray (target under 1.5 s). Blocked until A-04 is fixed, because closing the window currently ends the process.
+2. **Resource budgets:** Re-measure memory and idle CPU on a release build. The last figures predate S10–S14.
+3. **`cargo-deny` installation:** Done.
