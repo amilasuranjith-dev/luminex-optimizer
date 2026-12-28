@@ -22,7 +22,8 @@ use ts_rs::TS;
 use url::Url;
 
 const MODULE_ID: &str = "ai_studio";
-const DEFAULT_LEARNING_VAULT: &str = r"C:\Users\hp\learning-vault";
+/// Neutral empty default so no personal paths are hardcoded in source (A-31).
+const DEFAULT_LEARNING_VAULT: &str = "";
 const DEFAULT_GEMINI_MODEL: &str = "gemini-3.6-flash";
 const DEFAULT_CLAUDE_MODEL: &str = "claude-haiku-5-5";
 const GEMINI_ENDPOINT_BASE: &str = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -635,13 +636,61 @@ fn module_error(reason: &str) -> AppError {
     }
 }
 
-fn extract_gemini_text(body: &str) -> AppResult<String> {
+/// Redacts common secret patterns from harvested notes before sending them to external AI
+/// services (A-28). Preserves markdown line breaks while scrubbing PEM blocks, tokens, API keys,
+/// Authorization headers, and embedded URL credentials.
+pub fn redact_harvested_notes(text: &str) -> (String, usize) {
+    let mut out_lines = Vec::new();
+    let mut redactions: usize = 0;
+    let mut in_pem_block = false;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("-----BEGIN ") && trimmed.contains("PRIVATE KEY") {
+            in_pem_block = true;
+            redactions = redactions.saturating_add(1);
+            out_lines.push("[REDACTED PRIVATE KEY BLOCK]".to_string());
+            continue;
+        }
+        if in_pem_block {
+            if trimmed.starts_with("-----END ") && trimmed.contains("PRIVATE KEY") {
+                in_pem_block = false;
+            }
+            continue;
+        }
+
+        let leading_ws_len = line.len().saturating_sub(line.trim_start().len());
+        let leading_ws = line.get(..leading_ws_len).unwrap_or("");
+        let body = line.get(leading_ws_len..).unwrap_or("");
+        if body.is_empty() {
+            out_lines.push(String::new());
+            continue;
+        }
+
+        let redacted_body = luminex_platform::process::redact_command_line(body);
+        if redacted_body != body {
+            redactions = redactions.saturating_add(1);
+            out_lines.push(format!("{}{}", leading_ws, redacted_body));
+        } else {
+            out_lines.push(line.to_string());
+        }
+    }
+
+    (out_lines.join("\n"), redactions)
+}
+
+fn extract_gemini_text(body: &str) -> AppResult<(String, bool)> {
     let value: serde_json::Value = serde_json::from_str(body)
         .map_err(|_| module_error("Gemini response was not valid JSON"))?;
-    let text = value
+    let candidate = value
         .get("candidates")
         .and_then(|c| c.as_array())
-        .and_then(|c| c.first())
+        .and_then(|c| c.first());
+    let truncated = candidate
+        .and_then(|c| c.get("finishReason"))
+        .and_then(|r| r.as_str())
+        .is_some_and(|r| r.eq_ignore_ascii_case("MAX_TOKENS") || r.eq_ignore_ascii_case("LENGTH"));
+    let text = candidate
         .and_then(|candidate| candidate.get("content"))
         .and_then(|content| content.get("parts"))
         .and_then(|parts| parts.as_array())
@@ -658,13 +707,17 @@ fn extract_gemini_text(body: &str) -> AppResult<String> {
             "Gemini returned no text (the response may have been blocked)",
         ));
     }
-    Ok(text)
+    Ok((text, truncated))
 }
 
-fn extract_claude_text(body: &str) -> AppResult<String> {
+fn extract_claude_text(body: &str) -> AppResult<(String, bool)> {
     let value: serde_json::Value = serde_json::from_str(body)
         .map_err(|_| module_error("Claude response was not valid JSON"))?;
-    value
+    let truncated = value
+        .get("stop_reason")
+        .and_then(|r| r.as_str())
+        .is_some_and(|r| r.eq_ignore_ascii_case("max_tokens"));
+    let text = value
         .get("content")
         .and_then(|c| c.as_array())
         .and_then(|blocks| {
@@ -673,7 +726,8 @@ fn extract_claude_text(body: &str) -> AppResult<String> {
                 .find_map(|b| b.get("text").and_then(|t| t.as_str()))
         })
         .map(str::to_string)
-        .ok_or_else(|| module_error("Claude response contained no text block"))
+        .ok_or_else(|| module_error("Claude response contained no text block"))?;
+    Ok((text, truncated))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -961,8 +1015,15 @@ async fn harvest(
         }
     }
 
-    let (text, sources, budget_notes) = compose_context(&raw, MAX_CONTEXT_BYTES);
+    let (composed_text, sources, budget_notes) = compose_context(&raw, MAX_CONTEXT_BYTES);
+    let (text, redaction_count) = redact_harvested_notes(&composed_text);
     notes.extend(budget_notes);
+    if redaction_count > 0 {
+        notes.push(format!(
+            "Redacted {} line(s)/block(s) containing potential secrets before sending to AI",
+            redaction_count
+        ));
+    }
     let total_bytes = u64::try_from(text.len()).unwrap_or(u64::MAX);
     Ok(HarvestedContext {
         text,
@@ -1170,7 +1231,13 @@ impl AiStudioModule {
         if !(200..300).contains(&reply.status) {
             return Err(provider_status_error("Gemini", reply.status));
         }
-        let text = extract_gemini_text(&reply.body)?;
+        let (mut text, truncated) = extract_gemini_text(&reply.body)?;
+        if truncated {
+            tracing::warn!("Gemini Stage 1 response hit MAX_TOKENS; output may be truncated");
+            text.push_str(
+                "\n\n[Warning: Gemini response reached max output tokens and may be incomplete.]",
+            );
+        }
         Ok(CompressedHooks {
             hooks: truncate_chars(&text, MAX_HOOKS_CHARS),
             gemini_model: config.gemini_model,
@@ -1222,8 +1289,29 @@ impl AiStudioModule {
         if !(200..300).contains(&reply.status) {
             return Err(provider_status_error("Claude", reply.status));
         }
-        let text = extract_claude_text(&reply.body)?;
-        let parts = parse_draft_json(&text, platform)?;
+        let (text, truncated) = extract_claude_text(&reply.body)?;
+        let mut parts = match parse_draft_json(&text, platform) {
+            Ok(p) => p,
+            Err(_) if truncated => {
+                return Err(module_error(
+                    "Claude response was truncated at max_tokens before finishing the draft JSON. Try generating one platform at a time.",
+                ));
+            }
+            Err(e) => return Err(e),
+        };
+        if truncated {
+            tracing::warn!("Claude Stage 2 response hit max_tokens; draft may be truncated");
+            let notice = "\n\n[Warning: Output reached max_tokens and may be truncated.]";
+            if let Some(ref mut v) = parts.linkedin {
+                v.push_str(notice);
+            }
+            if let Some(ref mut v) = parts.social {
+                v.push_str(notice);
+            }
+            if let Some(ref mut v) = parts.reel {
+                v.push_str(notice);
+            }
+        }
 
         let created_at_ms = now_ms();
         let content = StoredDraftContent {
@@ -1950,6 +2038,46 @@ mod tests {
             1,
             "redirect target must not be contacted"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn redact_harvested_notes_scrubs_secrets_and_pem_blocks() {
+        let raw = "## Notes\n\
+                   API_KEY=supersecretvalue12345\n\
+                   Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig\n\
+                   -----BEGIN PRIVATE KEY-----\n\
+                   MIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n\
+                   -----END PRIVATE KEY-----\n\
+                   Normal markdown bullet stays intact.";
+        let (redacted, count) = redact_harvested_notes(raw);
+        assert!(count >= 3, "expected >=3 redactions, got {}", count);
+        assert!(!redacted.contains("supersecretvalue12345"));
+        assert!(!redacted.contains("eyJhbGciOiJIUzI1NiJ9"));
+        assert!(!redacted.contains("MIIEvQIBADANBgkqhkiG9w0BAQEFAASC"));
+        assert!(redacted.contains("[REDACTED PRIVATE KEY BLOCK]"));
+        assert!(redacted.contains("Normal markdown bullet stays intact."));
+    }
+
+    #[test]
+    fn extract_provider_text_detects_max_tokens_truncation() -> AppResult<()> {
+        let gemini_body = r#"{
+            "candidates": [{
+                "finishReason": "MAX_TOKENS",
+                "content": { "parts": [{ "text": "- Partial hook" }] }
+            }]
+        }"#;
+        let (g_text, g_trunc) = extract_gemini_text(gemini_body)?;
+        assert_eq!(g_text, "- Partial hook");
+        assert!(g_trunc);
+
+        let claude_body = r#"{
+            "stop_reason": "max_tokens",
+            "content": [{ "type": "text", "text": "{\"linkedin\":\"cut off" }]
+        }"#;
+        let (c_text, c_trunc) = extract_claude_text(claude_body)?;
+        assert!(c_text.contains("cut off"));
+        assert!(c_trunc);
         Ok(())
     }
 }

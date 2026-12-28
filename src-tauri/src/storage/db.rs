@@ -385,7 +385,7 @@ impl AppDb {
                                 ));
                             }
                             other => {
-                                Self::handle_claude_write_task(&conn, other);
+                                Self::handle_claude_write_task(&mut conn, other);
                             }
                         }
                     }
@@ -565,16 +565,7 @@ impl AppDb {
                 )",
                 [],
             )?;
-            tx.execute(
-                "INSERT OR IGNORE INTO vpn_servers (id, label, host, port, ssh_user, monthly_cap_gb)
-                 VALUES (?1, ?2, ?3, 22, '', 95.0)",
-                rusqlite::params!["azure-pune", "Azure Pune", "20.207.197.107"],
-            )?;
-            tx.execute(
-                "INSERT OR IGNORE INTO vpn_servers (id, label, host, port, ssh_user, monthly_cap_gb)
-                 VALUES (?1, ?2, ?3, 22, '', 95.0)",
-                rusqlite::params!["aws-sydney", "AWS Sydney", "16.176.94.233"],
-            )?;
+            // No personal server IPs are seeded in source (A-31); users add their own servers via Settings/Daily Hub.
             tx.execute("PRAGMA user_version = 7", [])?;
             tx.commit()?;
             user_version = 7;
@@ -616,7 +607,7 @@ impl AppDb {
     }
 
     fn writer_worker(path: PathBuf, rx: Receiver<DbWriteTask>) {
-        let conn = match Self::open_connection(&path) {
+        let mut conn = match Self::open_connection(&path) {
             Ok(c) => c,
             Err(e) => {
                 tracing::error!("Failed to open DB writer connection: {}", e);
@@ -753,6 +744,12 @@ impl AppDb {
                             rusqlite::params![telem_cutoff as i64],
                         )? as u64;
 
+                        // Bound claude_switch_audit retention alongside cleaner audit rows (A-29).
+                        let _ = conn.execute(
+                            "DELETE FROM claude_switch_audit WHERE timestamp_ms < ?1",
+                            rusqlite::params![cleaner_cutoff as i64],
+                        );
+
                         let _ = conn.execute("VACUUM", []);
 
                         let size_after = if path.to_string_lossy() == ":memory:" {
@@ -772,13 +769,13 @@ impl AppDb {
                     let _ = respond_to.send(res);
                 }
                 other => {
-                    Self::handle_claude_write_task(&conn, other);
+                    Self::handle_claude_write_task(&mut conn, other);
                 }
             }
         }
     }
 
-    fn handle_claude_write_task(conn: &Connection, task: DbWriteTask) {
+    fn handle_claude_write_task(conn: &mut Connection, task: DbWriteTask) {
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
@@ -872,8 +869,11 @@ impl AppDb {
             }
             DbWriteTask::SetActiveClaudeKey { id, respond_to } => {
                 let res = (|| -> AppResult<()> {
-                    conn.execute("UPDATE claude_api_keys SET is_active = 0", [])?;
-                    let updated = conn.execute(
+                    // Explicit SQLite transaction so a missing key id rolls back cleanly
+                    // without leaving zero active keys (A-27).
+                    let tx = conn.transaction()?;
+                    tx.execute("UPDATE claude_api_keys SET is_active = 0", [])?;
+                    let updated = tx.execute(
                         "UPDATE claude_api_keys SET is_active = 1, updated_at = ?2 WHERE id = ?1",
                         rusqlite::params![id, now_ms],
                     )?;
@@ -883,6 +883,7 @@ impl AppDb {
                             id
                         )));
                     }
+                    tx.commit()?;
                     Ok(())
                 })();
                 let _ = respond_to.send(res);
@@ -1834,24 +1835,68 @@ mod tests {
     }
 
     #[test]
-    fn vpn_server_migration_seeds_profiles_and_keeps_user_editable() -> AppResult<()> {
+    fn vpn_server_migration_starts_empty_and_keeps_user_editable() -> AppResult<()> {
         let db = AppDb::new_in_memory()?;
+        assert!(
+            db.list_vpn_servers()?.is_empty(),
+            "fresh DB must not seed personal server IPs (A-31)"
+        );
+
+        db.upsert_vpn_server(VpnServerRow {
+            id: "vpn-1".to_string(),
+            label: "Test VPN".to_string(),
+            host: "203.0.113.10".to_string(),
+            port: 22,
+            ssh_user: "vpnuser".to_string(),
+            monthly_cap_gb: 95.0,
+            last_used_gb: None,
+            last_checked_ms: None,
+            last_error: None,
+        })?;
+
         let servers = db.list_vpn_servers()?;
-        assert_eq!(servers.len(), 2);
-        let azure = servers
-            .iter()
-            .find(|server| server.id == "azure-pune")
-            .ok_or_else(|| AppError::Internal("Azure seed row missing".to_string()))?;
-        assert_eq!(azure.host, "20.207.197.107");
-        assert_eq!(azure.port, 22);
-        assert!(azure.ssh_user.is_empty());
-        assert_eq!(azure.monthly_cap_gb, 95.0);
-        let aws = servers
-            .iter()
-            .find(|server| server.id == "aws-sydney")
-            .ok_or_else(|| AppError::Internal("AWS seed row missing".to_string()))?;
-        assert_eq!(aws.label, "AWS Sydney");
-        assert_eq!(aws.host, "16.176.94.233");
+        assert_eq!(servers.len(), 1);
+        let first = servers
+            .first()
+            .ok_or_else(|| AppError::Internal("Inserted VPN row missing".to_string()))?;
+        assert_eq!(first.host, "203.0.113.10");
+        assert_eq!(first.port, 22);
+        assert_eq!(first.monthly_cap_gb, 95.0);
+        Ok(())
+    }
+
+    #[test]
+    fn set_active_claude_key_rolls_back_on_missing_id() -> AppResult<()> {
+        let db_path = std::env::temp_dir().join(format!(
+            "luminex_active_key_tx_{}.db",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let db = AppDb::new(&db_path)?;
+        db.upsert_claude_key(ClaudeKeyUpsert {
+            id: "k1".to_string(),
+            label: "Key 1".to_string(),
+            account_email: "dev@example.com".to_string(),
+            base_url: "https://api.anthropic.com".to_string(),
+            api_key: "sk-ant-test-11111111".to_string(),
+            default_model: "claude-haiku-5-5".to_string(),
+            budget_usd: 0.5,
+        })?;
+        db.set_active_claude_key("k1")?;
+        assert_eq!(
+            db.get_active_claude_key()?.map(|k| k.id),
+            Some("k1".to_string())
+        );
+
+        // Attempting to activate a non-existent id must roll back and leave k1 active (A-27).
+        assert!(db.set_active_claude_key("does-not-exist").is_err());
+        assert_eq!(
+            db.get_active_claude_key()?.map(|k| k.id),
+            Some("k1".to_string())
+        );
+        let _ = std::fs::remove_file(&db_path);
         Ok(())
     }
 

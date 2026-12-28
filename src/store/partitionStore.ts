@@ -135,20 +135,23 @@ export const usePartitionStore = create<PartitionState>((set, get) => ({
           invoke<PartitionPreflightReport>("get_preflight_report"),
         ]);
         set({ disks, preflight, isLoading: false });
-      } else {
-        // Fallback for browser tests
+      } else if (import.meta.env.DEV) {
+        // Fallback for dev/Vitest browser previews only (A-34)
         set({
           disks: MOCK_DISKS,
           preflight: MOCK_PREFLIGHT,
           isLoading: false,
         });
+      } else {
+        set({ disks: [], preflight: null, isLoading: false });
       }
     } catch (err: unknown) {
+      // Never mask a failed real disk read with fabricated sample data (A-34).
       const msg = formatIpcError(err);
       set({
-        disks: MOCK_DISKS,
-        preflight: MOCK_PREFLIGHT,
-        error: `Tauri invoke failed (${msg}). Mock telemetry loaded.`,
+        disks: [],
+        preflight: null,
+        error: msg,
         isLoading: false,
       });
     }
@@ -184,8 +187,8 @@ export const usePartitionStore = create<PartitionState>((set, get) => ({
           requestedBytes: Number(requestedBytes),
         });
         set({ simulationResult: result, isSimulating: false });
-      } else {
-        // Mock simulation fallback
+      } else if (import.meta.env.DEV) {
+        // Mock simulation fallback for dev/Vitest previews only (A-34)
         const isTargetC = targetPartition.toUpperCase().startsWith("C");
         set({
           simulationResult: {
@@ -212,6 +215,12 @@ export const usePartitionStore = create<PartitionState>((set, get) => ({
               ? "CRITICAL RISK: Intervening partitions prevent contiguous expansion. Moving partitions requires raw sector cluster relocation which can result in unbootable system if interrupted."
               : "LOW (Read-only simulation): Contiguous expansion requires no cluster shifting. However, write modification is gated.",
           },
+          isSimulating: false,
+        });
+      } else {
+        set({
+          simulationResult: null,
+          error: "Disk analysis requires the desktop app runtime.",
           isSimulating: false,
         });
       }

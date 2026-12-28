@@ -113,8 +113,10 @@ export const usePortsStore = create<PortsState>((set, get) => ({
         const { invoke } = await import("@tauri-apps/api/core");
         const list = await invoke<SocketEntry[]>("refresh_socket_table");
         set({ sockets: list, loading: false, error: null });
-      } else {
+      } else if (import.meta.env.DEV) {
         set({ sockets: MOCK_SOCKETS, loading: false, error: null });
+      } else {
+        set({ loading: false });
       }
     } catch (err) {
       set({
@@ -131,7 +133,7 @@ export const usePortsStore = create<PortsState>((set, get) => ({
         const { invoke } = await import("@tauri-apps/api/core");
         const preview = await invoke<KillPreviewResponse>("preview_kill_process", { pid });
         set({ killPreview: preview, killLoading: false });
-      } else {
+      } else if (import.meta.env.DEV) {
         const match = get().sockets.find((s) => s.pid === pid);
         const preview: KillPreviewResponse = {
           plan_id: `mock-plan-${pid}`,
@@ -149,6 +151,8 @@ export const usePortsStore = create<PortsState>((set, get) => ({
           expires_at_ms: Date.now() + 300_000,
         };
         set({ killPreview: preview, killLoading: false });
+      } else {
+        set({ killLoading: false });
       }
     } catch (err) {
       set({
@@ -179,7 +183,7 @@ export const usePortsStore = create<PortsState>((set, get) => ({
         // Refresh socket table
         await get().fetchSockets();
         return true;
-      } else {
+      } else if (import.meta.env.DEV) {
         const preview = get().killPreview;
         set((state) => ({
           killLoading: false,
@@ -187,6 +191,9 @@ export const usePortsStore = create<PortsState>((set, get) => ({
           sockets: state.sockets.filter((s) => s.pid !== preview?.pid),
         }));
         return true;
+      } else {
+        set({ killLoading: false });
+        return false;
       }
     } catch (err) {
       set({

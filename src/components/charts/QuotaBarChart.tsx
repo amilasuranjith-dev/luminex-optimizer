@@ -12,7 +12,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from "./ChartPrimit
 
 export interface QuotaBarItem {
   name: string;
-  remainingPct: number;
+  remainingPct: number | null;
   status?: string;
 }
 
@@ -22,7 +22,16 @@ interface QuotaBarChartProps {
   emptyMessage?: string;
 }
 
-const getQuotaBarColor = (pct: number, status?: string): string => {
+interface ChartRow {
+  name: string;
+  displayPct: number;
+  remainingPct: number | null;
+  status?: string;
+  unchecked: boolean;
+}
+
+const getQuotaBarColor = (pct: number | null, status?: string): string => {
+  if (pct === null || status === "Unknown") return "#475569";
   if (status === "Exhausted" || status === "Invalid" || pct <= 10) return "#ef4444";
   if (status === "Warning" || pct <= 25) return "#f59e0b";
   return "#00ff88";
@@ -44,13 +53,27 @@ export const QuotaBarChart: React.FC<QuotaBarChartProps> = ({
     );
   }
 
+  const rows: ChartRow[] = data.map((item) => {
+    const unchecked = item.remainingPct === null || item.status === "Unknown";
+    return {
+      name: item.name,
+      // Give unchecked keys a small neutral slate marker bar instead of a misleading 0% danger bar (A-27).
+      displayPct: unchecked ? 8 : item.remainingPct ?? 0,
+      remainingPct: item.remainingPct,
+      status: item.status,
+      unchecked,
+    };
+  });
+
+  const byName = new Map(rows.map((r) => [r.name, r]));
+
   return (
     <ChartContainer
-      config={{ remainingPct: { label: "Use left", color: "#00ff88" } }}
+      config={{ displayPct: { label: "Use left", color: "#00ff88" } }}
       style={{ height }}
     >
       <ResponsiveContainer width="100%" height="100%" minWidth={160} minHeight={100}>
-        <BarChart data={data} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
+        <BarChart data={rows} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
           <CartesianGrid
             strokeDasharray="3 3"
             vertical={false}
@@ -71,17 +94,35 @@ export const QuotaBarChart: React.FC<QuotaBarChartProps> = ({
           />
           <ChartTooltip
             cursor={{ fill: "rgba(0, 255, 136, 0.06)" }}
-            content={
-              <ChartTooltipContent
-                valueFormatter={(val) => `${Number(val).toFixed(1)}%`}
-              />
-            }
+            content={(tooltipProps) => {
+              const label = typeof tooltipProps.label === "string" ? tooltipProps.label : "";
+              const row = byName.get(label);
+              return (
+                <ChartTooltipContent
+                  active={tooltipProps.active}
+                  label={tooltipProps.label}
+                  payload={tooltipProps.payload?.map((p) => ({
+                    name: typeof p.name === "string" ? p.name : undefined,
+                    dataKey: typeof p.dataKey === "string" || typeof p.dataKey === "number" ? p.dataKey : undefined,
+                    value:
+                      typeof p.value === "number" || typeof p.value === "string"
+                        ? p.value
+                        : null,
+                    color: row ? getQuotaBarColor(row.remainingPct, row.status) : p.color,
+                  }))}
+                  valueFormatter={(val) =>
+                    row?.unchecked ? "Not checked" : `${Number(val).toFixed(1)}%`
+                  }
+                />
+              );
+            }}
           />
-          <Bar dataKey="remainingPct" radius={[6, 6, 0, 0]} maxBarSize={44} isAnimationActive={false}>
-            {data.map((entry, idx) => (
+          <Bar dataKey="displayPct" radius={[6, 6, 0, 0]} maxBarSize={44} isAnimationActive={false}>
+            {rows.map((entry, idx) => (
               <Cell
                 key={`${entry.name}-${idx}`}
                 fill={getQuotaBarColor(entry.remainingPct, entry.status)}
+                fillOpacity={entry.unchecked ? 0.55 : 1}
               />
             ))}
           </Bar>

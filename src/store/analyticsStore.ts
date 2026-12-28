@@ -117,8 +117,8 @@ export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
           systemTrends: sys,
           isLoading: false,
         });
-      } else {
-        // Fallback mock data for dev/test
+      } else if (import.meta.env.DEV) {
+        // Fallback mock data for dev/test only (A-34)
         set({
           summary: MOCK_SUMMARY,
           networkTrends: MOCK_NETWORK_TRENDS,
@@ -126,6 +126,8 @@ export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
           systemTrends: MOCK_SYSTEM_TRENDS,
           isLoading: false,
         });
+      } else {
+        set({ isLoading: false });
       }
     } catch (err) {
       set({
@@ -150,7 +152,7 @@ export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
           pruneResult: result,
           pruneSuccessMessage: `Pruned ${result.network_rows_deleted} network records, ${result.cleaner_rows_deleted} audit records, and ${result.telemetry_rows_deleted} telemetry samples. SQLite file optimized.`,
         });
-      } else {
+      } else if (import.meta.env.DEV) {
         const mockResult: PruneResult = {
           network_rows_deleted: 12,
           cleaner_rows_deleted: 45,
@@ -163,6 +165,9 @@ export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
           pruneResult: mockResult,
           pruneSuccessMessage: "Simulated prune: 377 rows deleted and SQLite vacuumed.",
         });
+      } else {
+        set({ isPruning: false });
+        return false;
       }
       // Refresh summary
       await get().fetchAnalytics();
@@ -183,7 +188,7 @@ export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
       if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
         const { invoke } = await import("@tauri-apps/api/core");
         content = await invoke<string>("export_analytics", { format });
-      } else {
+      } else if (import.meta.env.DEV) {
         if (format === "csv") {
           content = "date,physical_rx_bytes,physical_tx_bytes,tunnel_rx_bytes,tunnel_tx_bytes\r\n2026-10-10,1073741824,241591910,563714457,187904819\r\n";
         } else {
@@ -197,6 +202,9 @@ export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
             2
           );
         }
+      } else {
+        set({ exporting: false });
+        return null;
       }
       set({ exporting: false, exportedContent: content });
       return content;

@@ -14,6 +14,14 @@ interface NetworkState {
   fetchDailyUsage: () => Promise<void>;
 }
 
+const localDateIso = (): string => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
+
 export const useNetworkStore = create<NetworkState>((set) => ({
   snapshot: null,
   history: [],
@@ -34,8 +42,8 @@ export const useNetworkStore = create<NetworkState>((set) => ({
             error: null,
           }));
         }
-      } else {
-        // Fallback for Vitest and browser dev
+      } else if (import.meta.env.DEV) {
+        // Fallback for Vitest and browser dev only (A-34)
         const fallback: NetworkSnapshot = {
           physical_speed: {
             down_bytes_sec: 4_250_000, // 4.25 MB/s
@@ -77,6 +85,8 @@ export const useNetworkStore = create<NetworkState>((set) => ({
           loading: false,
           error: null,
         }));
+      } else {
+        set({ loading: false });
       }
     } catch (err) {
       set({ error: formatIpcError(err), loading: false });
@@ -99,13 +109,13 @@ export const useNetworkStore = create<NetworkState>((set) => ({
     try {
       if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
         const { invoke } = await import("@tauri-apps/api/core");
-        const today = new Date().toISOString().split("T")[0];
+        const today = localDateIso();
         const usage = await invoke<DailyNetworkUsage | null>("get_daily_network_usage", {
           date: today,
         });
         set({ dailyUsage: usage });
-      } else {
-        const today = new Date().toISOString().split("T")[0] ?? "2026-10-10";
+      } else if (import.meta.env.DEV) {
+        const today = localDateIso();
         set({
           dailyUsage: {
             date: today,

@@ -53,6 +53,12 @@ export const PortsView: React.FC = () => {
   const [forceKill, setForceKill] = useState(false);
   const [treeKill, setTreeKill] = useState(false);
 
+  // Reset destructive checkboxes each time the confirmation dialog opens or changes target (A-33).
+  useEffect(() => {
+    setForceKill(false);
+    setTreeKill(false);
+  }, [killPreview?.plan_id]);
+
   useEffect(() => {
     if (isEnabled) {
       void fetchSockets();

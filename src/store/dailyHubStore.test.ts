@@ -13,7 +13,7 @@ import type { GoalsResponse } from "../bindings/GoalsResponse";
 import type { VpnServer } from "../bindings/VpnServer";
 
 const statusFixture: DailyHubStatus = {
-  career_hub_root: "E:\\Projects\\PERSONAL\\CAREER-HUB",
+  career_hub_root: "D:\\Workspace\\career-hub",
   enabled: true,
 };
 const focusFixture: DailyFocus = {
@@ -28,9 +28,9 @@ const goalsFixture: GoalsResponse = {
   truncated: false,
 };
 const serverFixture: VpnServer = {
-  id: "azure-pune",
-  label: "Azure Pune",
-  host: "20.207.197.107",
+  id: "test-vpn-1",
+  label: "Test VPN 1",
+  host: "203.0.113.10",
   port: 22,
   ssh_user: "",
   monthly_cap_gb: 95,

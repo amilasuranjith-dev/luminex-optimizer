@@ -41,6 +41,28 @@ impl Default for AppSettings {
     }
 }
 
+impl AppSettings {
+    /// Fail-safe settings with all background and destructive modules turned off.
+    /// Used when persisted settings cannot be read from SQLite (A-26).
+    pub fn all_disabled() -> Self {
+        Self {
+            theme: "luminex-emerald".to_string(),
+            start_in_tray: false,
+            enable_telemetry: false,
+            enable_network_radar: false,
+            enable_port_hunter: false,
+            enable_cleaner: false,
+            enable_dev_toolkit: false,
+            enable_analytics: false,
+            enable_partitioner: false,
+            enable_ai_hub: false,
+            enable_ai_studio: false,
+            enable_daily_hub: false,
+            enable_dummy_test: false,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct SettingsRepository {
     db: AppDb,
@@ -54,49 +76,64 @@ impl SettingsRepository {
     pub fn load(&self) -> AppResult<AppSettings> {
         let mut settings = AppSettings::default();
 
-        if let Ok(Some(theme)) = self.db.get_setting("theme") {
+        if let Some(theme) = self.db.get_setting("theme")? {
             if theme == "luminex-emerald" || theme == "luminex-orange" {
                 settings.theme = theme;
             }
         }
-        if let Ok(Some(val)) = self.db.get_setting("start_in_tray") {
+        if let Some(val) = self.db.get_setting("start_in_tray")? {
             settings.start_in_tray = val == "true";
         }
-        if let Ok(Some(val)) = self.db.get_setting("enable_telemetry") {
+        if let Some(val) = self.db.get_setting("enable_telemetry")? {
             settings.enable_telemetry = val == "true";
         }
-        if let Ok(Some(val)) = self.db.get_setting("enable_network_radar") {
+        if let Some(val) = self.db.get_setting("enable_network_radar")? {
             settings.enable_network_radar = val == "true";
         }
-        if let Ok(Some(val)) = self.db.get_setting("enable_port_hunter") {
+        if let Some(val) = self.db.get_setting("enable_port_hunter")? {
             settings.enable_port_hunter = val == "true";
         }
-        if let Ok(Some(val)) = self.db.get_setting("enable_cleaner") {
+        if let Some(val) = self.db.get_setting("enable_cleaner")? {
             settings.enable_cleaner = val == "true";
         }
-        if let Ok(Some(val)) = self.db.get_setting("enable_dev_toolkit") {
+        if let Some(val) = self.db.get_setting("enable_dev_toolkit")? {
             settings.enable_dev_toolkit = val == "true";
         }
-        if let Ok(Some(val)) = self.db.get_setting("enable_analytics") {
+        if let Some(val) = self.db.get_setting("enable_analytics")? {
             settings.enable_analytics = val == "true";
         }
-        if let Ok(Some(val)) = self.db.get_setting("enable_partitioner") {
+        if let Some(val) = self.db.get_setting("enable_partitioner")? {
             settings.enable_partitioner = val == "true";
         }
-        if let Ok(Some(val)) = self.db.get_setting("enable_ai_hub") {
+        if let Some(val) = self.db.get_setting("enable_ai_hub")? {
             settings.enable_ai_hub = val == "true";
         }
-        if let Ok(Some(val)) = self.db.get_setting("enable_ai_studio") {
+        if let Some(val) = self.db.get_setting("enable_ai_studio")? {
             settings.enable_ai_studio = val == "true";
         }
-        if let Ok(Some(val)) = self.db.get_setting("enable_daily_hub") {
+        if let Some(val) = self.db.get_setting("enable_daily_hub")? {
             settings.enable_daily_hub = val == "true";
         }
-        if let Ok(Some(val)) = self.db.get_setting("enable_dummy_test") {
+        if let Some(val) = self.db.get_setting("enable_dummy_test")? {
             settings.enable_dummy_test = val == "true";
         }
 
         Ok(settings)
+    }
+
+    /// Loads persisted settings or falls back to `AppSettings::all_disabled()` if the database
+    /// cannot be read, preventing optional/destructive modules from starting unexpectedly (A-26).
+    pub fn load_or_fail_safe(&self) -> AppSettings {
+        match self.load() {
+            Ok(settings) => settings,
+            Err(e) => {
+                tracing::error!(
+                    "Failed to read settings from database; defaulting all modules OFF: {}",
+                    e
+                );
+                AppSettings::all_disabled()
+            }
+        }
     }
 
     pub fn update(&self, key: &str, value: &str) -> AppResult<()> {
@@ -138,5 +175,53 @@ impl SettingsRepository {
         }
 
         self.db.set_setting(key, value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn all_disabled_turns_every_module_off() {
+        let disabled = AppSettings::all_disabled();
+        assert!(!disabled.enable_telemetry);
+        assert!(!disabled.enable_network_radar);
+        assert!(!disabled.enable_port_hunter);
+        assert!(!disabled.enable_cleaner);
+        assert!(!disabled.enable_dev_toolkit);
+        assert!(!disabled.enable_analytics);
+        assert!(!disabled.enable_partitioner);
+        assert!(!disabled.enable_ai_hub);
+        assert!(!disabled.enable_ai_studio);
+        assert!(!disabled.enable_daily_hub);
+        assert!(!disabled.enable_dummy_test);
+    }
+
+    #[test]
+    fn unreadable_settings_db_fails_safe_with_modules_disabled() -> AppResult<()> {
+        let db_path = std::env::temp_dir().join(format!(
+            "luminex_settings_unreadable_{}.db",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let db = AppDb::new(&db_path)?;
+        let repo = SettingsRepository::new(db);
+
+        // Corrupt/remove the DB file so read connections fail to find app_settings.
+        let _ = std::fs::remove_file(&db_path);
+        std::fs::write(&db_path, b"not a valid sqlite database")?;
+
+        assert!(repo.load().is_err(), "load() must propagate DB read error");
+        let safe = repo.load_or_fail_safe();
+        assert!(!safe.enable_cleaner);
+        assert!(!safe.enable_port_hunter);
+        assert!(!safe.enable_telemetry);
+
+        let _ = std::fs::remove_file(&db_path);
+        Ok(())
     }
 }

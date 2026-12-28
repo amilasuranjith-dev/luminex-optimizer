@@ -98,6 +98,8 @@ export const AiHubView: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<ClaudeKeyInput>(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<ClaudeKeyProfile | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (settings.enable_ai_hub) {
@@ -114,7 +116,7 @@ export const AiHubView: React.FC = () => {
     () =>
       keys.map((k) => ({
         name: k.label,
-        remainingPct: k.last_remaining_pct ?? 0,
+        remainingPct: k.last_remaining_pct,
         status: k.last_status,
       })),
     [keys]
@@ -454,7 +456,7 @@ export const AiHubView: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => void deleteKey(profile.id)}
+                          onClick={() => setPendingDelete(profile)}
                           aria-label={`Delete ${profile.label}`}
                           className="p-1.5 rounded-lg border border-transparent text-luminex-textMuted hover:border-red-500/30 hover:text-red-400"
                         >
@@ -593,6 +595,51 @@ export const AiHubView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm delete key modal (A-27) */}
+      {pendingDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Delete Claude account key"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+        >
+          <div className="hud-card w-full max-w-sm p-6 space-y-4 border-red-500/40">
+            <div className="flex items-center gap-2 text-red-400">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <h3 className="text-sm font-bold text-luminex-text">Delete account key?</h3>
+            </div>
+            <p className="text-xs text-luminex-textMuted leading-relaxed">
+              Remove <strong className="text-luminex-text">{pendingDelete.label}</strong> (
+              <span className="numeric">{pendingDelete.api_key_masked}</span>) from this PC? You
+              will need to re-enter the key if you want to use it again.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-emerald-500/15">
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                disabled={deleting}
+                className="px-3.5 py-2 rounded-lg border border-emerald-500/25 text-xs text-luminex-textMuted hover:text-luminex-text disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={async () => {
+                  setDeleting(true);
+                  await deleteKey(pendingDelete.id);
+                  setDeleting(false);
+                  setPendingDelete(null);
+                }}
+                className="px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-500 disabled:opacity-50"
+              >
+                {deleting ? "Deleting…" : "Confirm delete"}
+              </button>
+            </div>
           </div>
         </div>
       )}

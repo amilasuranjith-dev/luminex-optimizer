@@ -10,7 +10,8 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Default CAREER-HUB root shared by the Daily Hub and the AI Studio post archive.
-pub const DEFAULT_CAREER_HUB_ROOT: &str = r"E:\Projects\PERSONAL\CAREER-HUB";
+/// Left empty so no personal machine paths are hardcoded in source (A-31).
+pub const DEFAULT_CAREER_HUB_ROOT: &str = "";
 
 #[cfg(windows)]
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;

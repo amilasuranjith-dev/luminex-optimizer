@@ -209,9 +209,16 @@ impl WindowsTelemetryProbe {
         sys.refresh_cpu_usage();
         sys.refresh_memory();
 
-        // Check if NVML is present by absolute path to prevent DLL planting
-        let nvml_inst = if std::path::Path::new(r"C:\Windows\System32\nvml.dll").exists() {
-            nvml_wrapper::Nvml::init().ok()
+        // Load NVML explicitly by absolute System32 path to prevent DLL planting (A-30).
+        let system_root = std::env::var_os("SystemRoot")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
+        let nvml_path = system_root.join("System32").join("nvml.dll");
+        let nvml_inst = if nvml_path.is_file() {
+            nvml_wrapper::Nvml::builder()
+                .lib_path(nvml_path.as_os_str())
+                .init()
+                .ok()
         } else {
             None
         };
