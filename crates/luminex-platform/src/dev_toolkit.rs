@@ -55,9 +55,62 @@ pub struct HostsProfile {
 #[ts(export, export_to = "../../src/bindings/BuildThrottleStatus.ts")]
 pub struct BuildThrottleStatus {
     pub active_build_tool: Option<String>,
-    pub cpu_frequency_percent: f32,
+    /// Current CPU clock as a percentage of rated maximum, or `None` when unavailable.
+    pub cpu_frequency_percent: Option<f32>,
     pub is_throttled: bool,
     pub throttle_reason: Option<String>,
+}
+
+/// Computes the aggregate current/rated CPU frequency ratio from per-processor readings.
+pub fn compute_frequency_percent(readings: &[(u32, u32)]) -> Option<f32> {
+    let mut total_current: u64 = 0;
+    let mut total_max: u64 = 0;
+    for &(current_mhz, max_mhz) in readings {
+        if current_mhz > 0 && max_mhz > 0 {
+            total_current = total_current.saturating_add(u64::from(current_mhz));
+            total_max = total_max.saturating_add(u64::from(max_mhz));
+        }
+    }
+    if total_max == 0 {
+        return None;
+    }
+    let pct = (total_current as f64 / total_max as f64) * 100.0;
+    Some(pct.clamp(0.0, 100.0) as f32)
+}
+
+#[cfg(target_os = "windows")]
+fn query_cpu_frequency_percent() -> Option<f32> {
+    use windows::Win32::System::Power::{
+        CallNtPowerInformation, ProcessorInformation, PROCESSOR_POWER_INFORMATION,
+    };
+
+    let cpu_count = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .max(1);
+    let mut buffer = vec![PROCESSOR_POWER_INFORMATION::default(); cpu_count];
+    let out_len = (buffer.len() * std::mem::size_of::<PROCESSOR_POWER_INFORMATION>()) as u32;
+    // SAFETY: `buffer` is a valid writable array of PROCESSOR_POWER_INFORMATION and `out_len`
+    // matches the allocation size; CallNtPowerInformation copies at most `out_len` bytes.
+    let status = unsafe {
+        CallNtPowerInformation(
+            ProcessorInformation,
+            None,
+            0,
+            Some(buffer.as_mut_ptr().cast()),
+            out_len,
+        )
+    };
+    if status.0 < 0 {
+        return None;
+    }
+    let readings: Vec<(u32, u32)> = buffer.iter().map(|p| (p.CurrentMhz, p.MaxMhz)).collect();
+    compute_frequency_percent(&readings)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn query_cpu_frequency_percent() -> Option<f32> {
+    None
 }
 
 // ---------------------------------------------------------------------------
@@ -591,7 +644,7 @@ impl DevToolkitProbe for WindowsDevToolkitProbe {
 
         Ok(BuildThrottleStatus {
             active_build_tool: active_tool,
-            cpu_frequency_percent: 100.0,
+            cpu_frequency_percent: query_cpu_frequency_percent(),
             is_throttled,
             throttle_reason,
         })
@@ -675,7 +728,7 @@ impl DevToolkitProbe for FakeDevToolkitProbe {
     async fn get_build_throttle_status(&self) -> PlatformResult<BuildThrottleStatus> {
         Ok(BuildThrottleStatus {
             active_build_tool: Some("cargo.exe".to_string()),
-            cpu_frequency_percent: 98.5,
+            cpu_frequency_percent: Some(98.5),
             is_throttled: false,
             throttle_reason: None,
         })
@@ -750,6 +803,18 @@ mod tests {
         let rendered = render_hosts_file(&unmanaged, &modified);
         assert!(rendered.contains("# 127.0.0.1 api.local"));
         assert!(rendered.contains("# Default Windows hosts file"));
+    }
+
+    #[test]
+    fn test_compute_frequency_percent_is_honest() {
+        assert_eq!(
+            compute_frequency_percent(&[(2000, 4000), (2000, 4000)]),
+            Some(50.0)
+        );
+        assert_eq!(compute_frequency_percent(&[]), None);
+        assert_eq!(compute_frequency_percent(&[(0, 4000)]), None);
+        assert_eq!(compute_frequency_percent(&[(3000, 0)]), None);
+        assert_eq!(compute_frequency_percent(&[(5000, 4000)]), Some(100.0));
     }
 
     #[tokio::test]

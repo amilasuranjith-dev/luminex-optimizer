@@ -117,7 +117,7 @@ pub enum DbWriteTask {
         timestamp_ms: u64,
         cpu_percent: f32,
         ram_percent: f32,
-        gpu_percent: f32,
+        gpu_percent: Option<f32>,
         respond_to: SyncSender<AppResult<()>>,
     },
     PruneAnalytics {
@@ -174,6 +174,28 @@ pub enum DbWriteTask {
         error: Option<String>,
         respond_to: SyncSender<AppResult<()>>,
     },
+}
+
+fn map_cleaner_audit_category(category: &str) -> luminex_platform::cleaner::CleanCategory {
+    use luminex_platform::cleaner::CleanCategory;
+    match category {
+        "SystemJunk" => CleanCategory::SystemJunk,
+        "BrowserCaches" => CleanCategory::BrowserCaches,
+        "DevCaches" => CleanCategory::DevCaches,
+        other if other == "DevArtifact" || other.starts_with("DevArtifact:") => {
+            CleanCategory::DevCaches
+        }
+        _ => CleanCategory::OemLeftovers,
+    }
+}
+
+fn cleaner_category_label(category: &str) -> String {
+    match map_cleaner_audit_category(category) {
+        luminex_platform::cleaner::CleanCategory::SystemJunk => "SystemJunk".to_string(),
+        luminex_platform::cleaner::CleanCategory::BrowserCaches => "BrowserCaches".to_string(),
+        luminex_platform::cleaner::CleanCategory::DevCaches => "DevCaches".to_string(),
+        luminex_platform::cleaner::CleanCategory::OemLeftovers => "OemLeftovers".to_string(),
+    }
 }
 
 #[derive(Clone)]
@@ -296,7 +318,7 @@ impl AppDb {
                                         timestamp_ms as i64,
                                         cpu_percent as f64,
                                         ram_percent as f64,
-                                        gpu_percent as f64,
+                                        gpu_percent.map(f64::from),
                                     ],
                                 ).map(|_| ()).map_err(AppError::from);
                                 let _ = respond_to.send(res);
@@ -452,7 +474,7 @@ impl AppDb {
                     timestamp_ms INTEGER NOT NULL,
                     cpu_percent REAL NOT NULL,
                     ram_percent REAL NOT NULL,
-                    gpu_percent REAL NOT NULL
+                    gpu_percent REAL
                 )",
                 [],
             )?;
@@ -558,6 +580,37 @@ impl AppDb {
             user_version = 7;
         }
 
+        if user_version < 8 {
+            let tx = conn.transaction()?;
+            tx.execute(
+                "CREATE TABLE IF NOT EXISTS telemetry_rollups_v8 (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp_ms INTEGER NOT NULL,
+                    cpu_percent REAL NOT NULL,
+                    ram_percent REAL NOT NULL,
+                    gpu_percent REAL
+                )",
+                [],
+            )?;
+            tx.execute(
+                "INSERT INTO telemetry_rollups_v8 (id, timestamp_ms, cpu_percent, ram_percent, gpu_percent)
+                 SELECT id, timestamp_ms, cpu_percent, ram_percent, gpu_percent FROM telemetry_rollups",
+                [],
+            )?;
+            tx.execute("DROP TABLE telemetry_rollups", [])?;
+            tx.execute(
+                "ALTER TABLE telemetry_rollups_v8 RENAME TO telemetry_rollups",
+                [],
+            )?;
+            tx.execute(
+                "CREATE INDEX IF NOT EXISTS idx_telemetry_rollups_time ON telemetry_rollups (timestamp_ms)",
+                [],
+            )?;
+            tx.execute("PRAGMA user_version = 8", [])?;
+            tx.commit()?;
+            user_version = 8;
+        }
+
         let _ = user_version;
         Ok(())
     }
@@ -657,7 +710,7 @@ impl AppDb {
                             timestamp_ms as i64,
                             cpu_percent as f64,
                             ram_percent as f64,
-                            gpu_percent as f64,
+                            gpu_percent.map(f64::from),
                         ],
                     ).map(|_| ()).map_err(AppError::from);
                     let _ = respond_to.send(res);
@@ -1051,12 +1104,7 @@ impl AppDb {
         )?;
         let rows = stmt.query_map([limit as i64], |row| {
             let cat_str: String = row.get(2)?;
-            let category = match cat_str.as_str() {
-                "SystemJunk" => luminex_platform::cleaner::CleanCategory::SystemJunk,
-                "BrowserCaches" => luminex_platform::cleaner::CleanCategory::BrowserCaches,
-                "DevCaches" => luminex_platform::cleaner::CleanCategory::DevCaches,
-                _ => luminex_platform::cleaner::CleanCategory::OemLeftovers,
-            };
+            let category = map_cleaner_audit_category(&cat_str);
             let id: i64 = row.get(0)?;
             let ts: i64 = row.get(1)?;
             let path: String = row.get(3)?;
@@ -1086,7 +1134,7 @@ impl AppDb {
         &self,
         cpu_percent: f32,
         ram_percent: f32,
-        gpu_percent: f32,
+        gpu_percent: Option<f32>,
     ) -> AppResult<()> {
         let (tx, rx) = sync_channel(1);
         let now_ms = std::time::SystemTime::now()
@@ -1154,7 +1202,7 @@ impl AppDb {
                 COUNT(id) AS run_count,
                 category
              FROM cleaner_audit
-             WHERE success = 1
+             WHERE success = 1 AND mode != 'dry_run'
              GROUP BY log_date
              ORDER BY log_date DESC
              LIMIT ?1",
@@ -1168,7 +1216,7 @@ impl AppDb {
                 date,
                 bytes_freed: freed as u64,
                 run_count: count as u32,
-                top_category: category,
+                top_category: cleaner_category_label(&category),
             })
         })?;
         let mut list = Vec::new();
@@ -1195,12 +1243,12 @@ impl AppDb {
             let ts: i64 = row.get(0)?;
             let cpu: f64 = row.get(1)?;
             let ram: f64 = row.get(2)?;
-            let gpu: f64 = row.get(3)?;
+            let gpu: Option<f64> = row.get(3)?;
             Ok(SystemTrendPoint {
                 timestamp_ms: ts as u64,
                 cpu_percent: cpu as f32,
                 ram_percent: ram as f32,
-                gpu_percent: gpu as f32,
+                gpu_percent: gpu.map(|value| value as f32),
             })
         })?;
         let mut list = Vec::new();
@@ -1221,7 +1269,7 @@ impl AppDb {
                 total_clean_runs: 0,
                 avg_cpu_percent: 0.0,
                 avg_ram_percent: 0.0,
-                avg_gpu_percent: 0.0,
+                avg_gpu_percent: None,
                 db_size_bytes: 0,
                 total_network_days: 0,
             });
@@ -1250,7 +1298,7 @@ impl AppDb {
                     COALESCE(SUM(bytes_freed), 0),
                     COUNT(id)
                  FROM cleaner_audit
-                 WHERE success = 1",
+                 WHERE success = 1 AND mode != 'dry_run'",
             )?;
             stmt.query_row([], |row| {
                 let freed: i64 = row.get(0)?;
@@ -1264,14 +1312,14 @@ impl AppDb {
                 "SELECT
                     COALESCE(AVG(cpu_percent), 0.0),
                     COALESCE(AVG(ram_percent), 0.0),
-                    COALESCE(AVG(gpu_percent), 0.0)
+                    AVG(gpu_percent)
                  FROM telemetry_rollups",
             )?;
             stmt.query_row([], |row| {
                 let c: f64 = row.get(0)?;
                 let r: f64 = row.get(1)?;
-                let g: f64 = row.get(2)?;
-                Ok((c as f32, r as f32, g as f32))
+                let g: Option<f64> = row.get(2)?;
+                Ok((c as f32, r as f32, g.map(|value| value as f32)))
             })?
         };
 
@@ -1809,7 +1857,8 @@ mod tests {
         db.record_cleaner_audit("DevCaches", "C:\\Dev\\target", 2048, "execute", true)?;
 
         // Record telemetry sample
-        db.record_telemetry_sample(25.0, 60.0, 15.0)?;
+        db.record_telemetry_sample(25.0, 60.0, Some(15.0))?;
+        db.record_telemetry_sample(35.0, 70.0, None)?;
 
         let net_trends = db.get_network_trends(7)?;
         assert_eq!(net_trends.len(), 2);
@@ -1818,12 +1867,22 @@ mod tests {
         assert_eq!(clean_trends.len(), 1);
 
         let sys_trends = db.get_system_trends(10)?;
-        assert_eq!(sys_trends.len(), 1);
+        assert_eq!(sys_trends.len(), 2);
+        assert_eq!(
+            sys_trends.first().map(|point| point.gpu_percent),
+            Some(Some(15.0))
+        );
+        assert_eq!(sys_trends.get(1).map(|point| point.gpu_percent), Some(None));
 
         let summary = db.get_analytics_summary()?;
         assert_eq!(summary.total_physical_bytes, 4500);
         assert_eq!(summary.total_tunnel_bytes, 3600);
         assert_eq!(summary.total_cleaned_bytes, 2048);
+        assert_eq!(summary.avg_gpu_percent, Some(15.0));
+
+        db.record_telemetry_sample(45.0, 80.0, None)?;
+        let summary_after = db.get_analytics_summary()?;
+        assert_eq!(summary_after.avg_gpu_percent, Some(15.0));
 
         let csv_export = db.export_analytics_data("csv")?;
         assert!(csv_export.contains("2026-10-01,1000,500,800,400"));
@@ -1834,6 +1893,57 @@ mod tests {
         // Test pruning
         let prune_res = db.prune_analytics(365, 365, 365)?;
         assert_eq!(prune_res.network_rows_deleted, 0);
+
+        let _ = std::fs::remove_file(&db_path);
+        Ok(())
+    }
+
+    #[test]
+    fn test_dry_run_excluded_and_dev_artifact_category_mapped() -> AppResult<()> {
+        let db_path = std::env::temp_dir().join(format!(
+            "luminex_cleaner_dryrun_test_{}.db",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let db = AppDb::new(&db_path)?;
+
+        db.record_cleaner_audit(
+            "DevArtifact:NodeModules",
+            "E:\\Projects\\app\\node_modules",
+            4096,
+            "permanent",
+            true,
+        )?;
+        db.record_cleaner_audit("SystemJunk", "C:\\Temp\\preview.tmp", 9999, "dry_run", true)?;
+
+        let summary = db.get_analytics_summary()?;
+        assert_eq!(summary.total_cleaned_bytes, 4096);
+        assert_eq!(summary.total_clean_runs, 1);
+
+        let trends = db.get_cleaner_trends(7)?;
+        assert_eq!(trends.len(), 1);
+        if let Some(trend) = trends.first() {
+            assert_eq!(trend.bytes_freed, 4096);
+            assert_eq!(trend.top_category, "DevCaches");
+        }
+
+        let history = db.get_cleaner_audit_history(10)?;
+        let dev_entry = history
+            .iter()
+            .find(|entry| entry.path.contains("node_modules"))
+            .ok_or_else(|| AppError::Internal("missing dev artifact audit entry".to_string()))?;
+        assert_eq!(
+            dev_entry.category,
+            luminex_platform::cleaner::CleanCategory::DevCaches
+        );
+
+        let dry_run_entry = history
+            .iter()
+            .find(|entry| entry.mode == "dry_run")
+            .ok_or_else(|| AppError::Internal("missing dry_run audit entry".to_string()))?;
+        assert_eq!(dry_run_entry.bytes_freed, 9999);
 
         let _ = std::fs::remove_file(&db_path);
         Ok(())

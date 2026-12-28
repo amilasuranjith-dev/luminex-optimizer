@@ -828,7 +828,9 @@ export const DevToolsView: React.FC = () => {
               <div className="p-4 rounded-xl bg-gray-950 border border-gray-800">
                 <span className="text-[10px] text-gray-500 uppercase font-mono">Processor speed</span>
                 <p className="text-base font-bold text-gray-200 mt-1 font-mono">
-                  {throttleStatus?.cpu_frequency_percent.toFixed(1)}% of Max
+                  {throttleStatus?.cpu_frequency_percent != null
+                    ? `${throttleStatus.cpu_frequency_percent.toFixed(1)}% of Max`
+                    : "Unavailable"}
                 </p>
               </div>
 

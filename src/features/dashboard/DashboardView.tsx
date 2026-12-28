@@ -37,13 +37,19 @@ export const DashboardView: React.FC = () => {
       tick: `-${bounded.length - idx}s`,
       cpu: Math.round(h.cpu_memory.cpu_usage_pct * 10) / 10,
       ram: Math.round(h.cpu_memory.ram_usage_pct * 10) / 10,
-      gpu: Math.round(h.gpu.engine_usage_pct * 10) / 10,
+      gpu:
+        h.gpu.engine_usage_pct !== null
+          ? Math.round(h.gpu.engine_usage_pct * 10) / 10
+          : null,
     }));
   }, [history]);
 
   const cpuPct = snapshot ? Math.round(snapshot.cpu_memory.cpu_usage_pct) : 0;
   const ramPct = snapshot ? Math.round(snapshot.cpu_memory.ram_usage_pct) : 0;
-  const gpuPct = snapshot ? Math.round(snapshot.gpu.engine_usage_pct) : 0;
+  const gpuPct =
+    snapshot && snapshot.gpu.engine_usage_pct !== null
+      ? Math.round(snapshot.gpu.engine_usage_pct)
+      : null;
   const cpuTemp = snapshot?.thermals.cpu_temp_celsius ?? null;
   const gpuTemp = snapshot?.thermals.gpu_temp_celsius ?? null;
 

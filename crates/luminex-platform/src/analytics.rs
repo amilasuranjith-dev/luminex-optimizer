@@ -32,7 +32,8 @@ pub struct SystemTrendPoint {
     pub timestamp_ms: u64,
     pub cpu_percent: f32,
     pub ram_percent: f32,
-    pub gpu_percent: f32,
+    /// `None` when GPU engine usage was unavailable for that sample.
+    pub gpu_percent: Option<f32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
@@ -49,7 +50,8 @@ pub struct AnalyticsSummary {
     pub total_clean_runs: u32,
     pub avg_cpu_percent: f32,
     pub avg_ram_percent: f32,
-    pub avg_gpu_percent: f32,
+    /// `None` when no recorded sample had a real GPU engine-usage reading.
+    pub avg_gpu_percent: Option<f32>,
     #[ts(type = "number")]
     pub db_size_bytes: u64,
     #[ts(type = "number")]
@@ -207,7 +209,7 @@ mod tests {
             total_clean_runs: 5,
             avg_cpu_percent: 12.5,
             avg_ram_percent: 45.0,
-            avg_gpu_percent: 8.0,
+            avg_gpu_percent: Some(8.0),
             db_size_bytes: 65536,
             total_network_days: 2,
         };

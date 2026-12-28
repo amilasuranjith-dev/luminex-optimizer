@@ -12,10 +12,10 @@ mod export_types {
     use super::settings::AppSettings;
     use luminex_platform::{
         AnalyticsSummary, BuildThrottleStatus, CleanCandidate, CleanCategory, CleanExecutionReport,
-        CleanPreviewResponse, CleanerAuditEntry, CleanerTrendPoint, HostsProfile, HostsRule,
-        KillExecutionResult, KillPreviewResponse, NetworkTrendPoint, PathDoctorReport, PathEntry,
-        ProcessDetails, PruneResult, RiskLevel, ShadowedBinary, SocketEntry, SocketProtocol,
-        SystemTrendPoint,
+        CleanPreviewResponse, CleanerAuditEntry, CleanerTrendPoint, GpuMetrics, HostsProfile,
+        HostsRule, KillExecutionResult, KillPreviewResponse, NetworkTrendPoint, PathDoctorReport,
+        PathEntry, ProcessDetails, PruneResult, RiskLevel, ShadowedBinary, SocketEntry,
+        SocketProtocol, SystemTrendPoint,
     };
     use ts_rs::TS;
 
@@ -50,6 +50,7 @@ mod export_types {
         let _ = HostsRule::export_all();
         let _ = HostsProfile::export_all();
         let _ = BuildThrottleStatus::export_all();
+        let _ = GpuMetrics::export_all();
         let _ = AnalyticsSummary::export_all();
         let _ = NetworkTrendPoint::export_all();
         let _ = CleanerTrendPoint::export_all();
