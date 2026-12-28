@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { TelemetrySnapshot } from "../bindings/TelemetrySnapshot";
+import { formatIpcError } from "../lib/ipcError";
 
 interface TelemetryState {
   snapshot: TelemetrySnapshot | null;
@@ -61,7 +62,7 @@ export const useTelemetryStore = create<TelemetryState>((set) => ({
         }));
       }
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : String(err), loading: false });
+      set({ error: formatIpcError(err), loading: false });
     }
   },
 

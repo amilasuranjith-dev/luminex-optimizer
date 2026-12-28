@@ -5,6 +5,7 @@ import type { PathDoctorReport } from "../bindings/PathDoctorReport";
 import type { HostsProfile } from "../bindings/HostsProfile";
 import type { BuildThrottleStatus } from "../bindings/BuildThrottleStatus";
 import type { CleanExecutionReport } from "../bindings/CleanExecutionReport";
+import { formatIpcError } from "../lib/ipcError";
 
 export type DevToolsSubTab = "modules" | "path" | "hosts" | "throttle";
 
@@ -187,7 +188,7 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
       }
     } catch (err) {
       set({
-        modulesError: err instanceof Error ? err.message : String(err),
+        modulesError: formatIpcError(err),
         scanningModules: false,
       });
     }
@@ -245,7 +246,7 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
       return false;
     } catch (err) {
       set({
-        modulesError: err instanceof Error ? err.message : String(err),
+        modulesError: formatIpcError(err),
         cleaningModules: false,
       });
       return false;
@@ -271,7 +272,7 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
       }
     } catch (err) {
       set({
-        pathError: err instanceof Error ? err.message : String(err),
+        pathError: formatIpcError(err),
         loadingPath: false,
       });
     }
@@ -301,7 +302,7 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
       }
     } catch (err) {
       set({
-        pathError: err instanceof Error ? err.message : String(err),
+        pathError: formatIpcError(err),
         applyingPath: false,
       });
       return false;
@@ -329,7 +330,7 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
       }
     } catch (err) {
       set({
-        pathError: err instanceof Error ? err.message : String(err),
+        pathError: formatIpcError(err),
         applyingPath: false,
       });
       return false;
@@ -355,7 +356,7 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
       }
     } catch (err) {
       set({
-        hostsError: err instanceof Error ? err.message : String(err),
+        hostsError: formatIpcError(err),
         loadingHosts: false,
       });
     }
@@ -372,7 +373,7 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         const { invoke } = await import("@tauri-apps/api/core");
         await invoke("save_hosts_profiles", { profiles: list });
       } catch (err) {
-        set({ hostsError: err instanceof Error ? err.message : String(err) });
+        set({ hostsError: formatIpcError(err) });
       }
     }
   },
@@ -394,7 +395,7 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         const { invoke } = await import("@tauri-apps/api/core");
         await invoke("save_hosts_profiles", { profiles: list });
       } catch (err) {
-        set({ hostsError: err instanceof Error ? err.message : String(err) });
+        set({ hostsError: formatIpcError(err) });
       }
     }
   },
@@ -416,7 +417,7 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         const { invoke } = await import("@tauri-apps/api/core");
         await invoke("save_hosts_profiles", { profiles: list });
       } catch (err) {
-        set({ hostsError: err instanceof Error ? err.message : String(err) });
+        set({ hostsError: formatIpcError(err) });
       }
     }
   },
@@ -436,7 +437,7 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         const { invoke } = await import("@tauri-apps/api/core");
         await invoke("save_hosts_profiles", { profiles: list });
       } catch (err) {
-        set({ hostsError: err instanceof Error ? err.message : String(err) });
+        set({ hostsError: formatIpcError(err) });
       }
     }
   },

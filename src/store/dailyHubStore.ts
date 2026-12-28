@@ -4,16 +4,10 @@ import type { DailyHubStatus } from "../bindings/DailyHubStatus";
 import type { GoalsResponse } from "../bindings/GoalsResponse";
 import type { VpnServer } from "../bindings/VpnServer";
 import type { VpnServerInput } from "../bindings/VpnServerInput";
+import { formatIpcError } from "../lib/ipcError";
 
 const isTauri = (): boolean =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-
-const formatIpcError = (error: unknown): string => {
-  if (typeof error === "object" && error !== null && "message" in error) {
-    return String(error.message);
-  }
-  return error instanceof Error ? error.message : String(error);
-};
 
 async function callIpc<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
@@ -28,16 +22,18 @@ interface DailyHubState {
   loading: boolean;
   saving: boolean;
   probingServerId: string | null;
+  focusLoaded: boolean;
+  focusError: string | null;
   error: string | null;
   clearError: () => void;
   load: () => Promise<void>;
   saveToday: (text: string) => Promise<boolean>;
-  toggleGoal: (lineIndex: number) => Promise<boolean>;
+  toggleGoal: (lineIndex: number, expectedText: string) => Promise<boolean>;
   saveVpnServer: (input: VpnServerInput) => Promise<boolean>;
   probeVpnServer: (serverId: string) => Promise<boolean>;
 }
 
-export const useDailyHubStore = create<DailyHubState>((set) => ({
+export const useDailyHubStore = create<DailyHubState>((set, get) => ({
   status: null,
   focus: null,
   goals: null,
@@ -45,16 +41,22 @@ export const useDailyHubStore = create<DailyHubState>((set) => ({
   loading: false,
   saving: false,
   probingServerId: null,
+  focusLoaded: false,
+  focusError: null,
   error: null,
 
   clearError: () => set({ error: null }),
 
   load: async () => {
     if (!isTauri()) {
-      set({ error: "Desktop Tauri runtime required for Daily Hub." });
+      set({
+        error: "Desktop Tauri runtime required for Daily Hub.",
+        focusLoaded: false,
+        focusError: "Desktop Tauri runtime required for Daily Hub.",
+      });
       return;
     }
-    set({ loading: true, error: null });
+    set({ loading: true, error: null, focusLoaded: false, focusError: null });
     const errors: string[] = [];
     const request = async <T>(command: string): Promise<T | null> => {
       try {
@@ -65,7 +67,14 @@ export const useDailyHubStore = create<DailyHubState>((set) => ({
       }
     };
     const status = await request<DailyHubStatus>("get_daily_hub_status");
-    const focus = await request<DailyFocus>("get_daily_focus");
+    let focusError: string | null = null;
+    let focus: DailyFocus | null = null;
+    try {
+      focus = await callIpc<DailyFocus>("get_daily_focus");
+    } catch (error: unknown) {
+      focusError = formatIpcError(error);
+      errors.push(focusError);
+    }
     const goals = await request<GoalsResponse>("get_goals");
     const servers = await request<VpnServer[]>("list_vpn_servers");
     set({
@@ -73,12 +82,20 @@ export const useDailyHubStore = create<DailyHubState>((set) => ({
       focus,
       goals,
       servers: servers ?? [],
+      focusLoaded: focus !== null,
+      focusError,
       error: errors.length ? errors.join("\n") : null,
       loading: false,
     });
   },
 
   saveToday: async (text) => {
+    if (!get().focusLoaded || get().loading) {
+      set({
+        error: "Reload Today's plan before saving so no unsaved text is overwritten.",
+      });
+      return false;
+    }
     set({ saving: true, error: null });
     try {
       if (!isTauri()) {
@@ -86,7 +103,7 @@ export const useDailyHubStore = create<DailyHubState>((set) => ({
         return false;
       }
       const focus = await callIpc<DailyFocus>("save_today", { text });
-      set({ focus, saving: false });
+      set({ focus, saving: false, focusLoaded: true, focusError: null });
       return true;
     } catch (error: unknown) {
       set({ saving: false, error: formatIpcError(error) });
@@ -94,14 +111,14 @@ export const useDailyHubStore = create<DailyHubState>((set) => ({
     }
   },
 
-  toggleGoal: async (lineIndex) => {
+  toggleGoal: async (lineIndex, expectedText) => {
     set({ error: null });
     try {
       if (!isTauri()) {
         set({ error: "Desktop Tauri runtime required to update GOALS.md." });
         return false;
       }
-      const goals = await callIpc<GoalsResponse>("toggle_goal", { lineIndex });
+      const goals = await callIpc<GoalsResponse>("toggle_goal", { lineIndex, expectedText });
       set({ goals });
       return true;
     } catch (error: unknown) {

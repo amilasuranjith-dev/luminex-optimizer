@@ -3,16 +3,10 @@ import type { ClaudeKeyInput } from "../bindings/ClaudeKeyInput";
 import type { ClaudeKeyProfile } from "../bindings/ClaudeKeyProfile";
 import type { ClaudeQuotaProbeResult } from "../bindings/ClaudeQuotaProbeResult";
 import type { ClaudeSwitchResult } from "../bindings/ClaudeSwitchResult";
+import { formatIpcError } from "../lib/ipcError";
 
 const isTauri = (): boolean =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-
-const formatIpcError = (err: unknown): string => {
-  if (typeof err === "object" && err !== null && "message" in err) {
-    return String((err as { message: unknown }).message);
-  }
-  return err instanceof Error ? err.message : String(err);
-};
 
 interface AiHubState {
   keys: ClaudeKeyProfile[];

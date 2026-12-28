@@ -3,6 +3,7 @@ import type { CleanCategory } from "../bindings/CleanCategory";
 import type { CleanPreviewResponse } from "../bindings/CleanPreviewResponse";
 import type { CleanExecutionReport } from "../bindings/CleanExecutionReport";
 import type { CleanerAuditEntry } from "../bindings/CleanerAuditEntry";
+import { formatIpcError } from "../lib/ipcError";
 
 interface CleanerState {
   selectedCategories: CleanCategory[];
@@ -158,7 +159,7 @@ export const useCleanerStore = create<CleanerState>((set, get) => ({
       }
     } catch (err) {
       set({
-        scanError: err instanceof Error ? err.message : String(err),
+        scanError: formatIpcError(err),
         isScanning: false,
       });
     }
@@ -211,7 +212,7 @@ export const useCleanerStore = create<CleanerState>((set, get) => ({
       }
     } catch (err) {
       set({
-        executeError: err instanceof Error ? err.message : String(err),
+        executeError: formatIpcError(err),
         isExecuting: false,
       });
       return false;

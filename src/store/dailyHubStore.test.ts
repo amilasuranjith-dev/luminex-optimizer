@@ -53,6 +53,8 @@ beforeEach(() => {
     loading: false,
     saving: false,
     probingServerId: null,
+    focusLoaded: false,
+    focusError: null,
     error: null,
   });
 });
@@ -79,6 +81,33 @@ describe("dailyHubStore (S14)", () => {
     expect(state.servers).toEqual([serverFixture]);
     expect(state.loading).toBe(false);
     expect(state.error).toBeNull();
+    expect(state.focusLoaded).toBe(true);
+    expect(state.focusError).toBeNull();
+  });
+
+  it("marks TODAY.md as not loaded when get_daily_focus fails", async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_daily_hub_status") return statusFixture;
+      if (command === "get_daily_focus") {
+        throw { code: "IO_ERROR", message: "TODAY.md could not be read" };
+      }
+      if (command === "get_goals") return goalsFixture;
+      if (command === "list_vpn_servers") return [serverFixture];
+      throw new Error(`unexpected command ${command}`);
+    });
+    await useDailyHubStore.getState().load();
+    const state = useDailyHubStore.getState();
+    expect(state.focus).toBeNull();
+    expect(state.focusLoaded).toBe(false);
+    expect(state.focusError).toBe("TODAY.md could not be read");
+    expect(state.error).toContain("TODAY.md could not be read");
+  });
+
+  it("refuses to save TODAY.md before it has loaded", async () => {
+    const saved = await useDailyHubStore.getState().saveToday("replacement text");
+    expect(saved).toBe(false);
+    expect(invokeMock).not.toHaveBeenCalled();
+    expect(useDailyHubStore.getState().error).toMatch(/Reload Today's plan/);
   });
 
   it("surfaces IPC errors and stops loading", async () => {
@@ -96,10 +125,13 @@ describe("dailyHubStore (S14)", () => {
     expect(useDailyHubStore.getState().loading).toBe(false);
   });
 
-  it("passes the exact checkbox line index to toggle_goal", async () => {
+  it("passes the exact checkbox line index and expected text to toggle_goal", async () => {
     invokeMock.mockResolvedValue(goalsFixture);
-    await useDailyHubStore.getState().toggleGoal(2);
-    expect(invokeMock).toHaveBeenCalledWith("toggle_goal", { lineIndex: 2 });
+    await useDailyHubStore.getState().toggleGoal(2, "Ship the feature");
+    expect(invokeMock).toHaveBeenCalledWith("toggle_goal", {
+      lineIndex: 2,
+      expectedText: "Ship the feature",
+    });
   });
 
   it("clears the active probe state and exposes probe failures", async () => {

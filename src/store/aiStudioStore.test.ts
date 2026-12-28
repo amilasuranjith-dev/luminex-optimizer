@@ -17,7 +17,7 @@ const statusFixture: AiStudioStatus = {
   active_claude_key_masked: "sk-kk...9999",
   config: {
     learning_vault_path: "C:\\Users\\hp\\learning-vault",
-    gemini_model: "gemini-2.0-flash",
+    gemini_model: "gemini-3.6-flash",
     projects: [],
     career_hub_root: "E:\\Projects\\PERSONAL\\CAREER-HUB",
   },
@@ -73,7 +73,7 @@ describe("aiStudioStore (S13)", () => {
   it("runs Stage 1 then Stage 2 and records the new draft at the head of history", async () => {
     invokeMock.mockImplementation(async (command: string) => {
       if (command === "run_ai_studio_stage1") {
-        return { hooks: "- hook", gemini_model: "gemini-2.0-flash", source_count: 3, source_bytes: 1200 };
+        return { hooks: "- hook", gemini_model: "gemini-3.6-flash", source_count: 3, source_bytes: 1200 };
       }
       if (command === "run_ai_studio_stage2") return draftFixture;
       throw new Error(`unexpected ${command}`);

@@ -5,6 +5,7 @@ import type { CompressedHooks } from "../bindings/CompressedHooks";
 import type { ContextPreview } from "../bindings/ContextPreview";
 import type { SaveDraftResult } from "../bindings/SaveDraftResult";
 import type { StudioDraft } from "../bindings/StudioDraft";
+import { formatIpcError } from "../lib/ipcError";
 
 export type StudioLanguage = "English" | "Singlish";
 export type StudioPlatform = "All" | "LinkedIn" | "Social" | "Reel";
@@ -18,13 +19,6 @@ export type PipelineStage =
 
 const isTauri = (): boolean =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-
-const formatIpcError = (err: unknown): string => {
-  if (typeof err === "object" && err !== null && "message" in err) {
-    return String((err as { message: unknown }).message);
-  }
-  return err instanceof Error ? err.message : String(err);
-};
 
 async function callIpc<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");

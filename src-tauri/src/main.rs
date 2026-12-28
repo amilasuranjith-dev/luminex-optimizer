@@ -27,6 +27,7 @@ use crate::modules::partition::PartitionModule;
 use crate::modules::port_hunter::PortHunterModule;
 use crate::modules::telemetry::TelemetryModule;
 use crate::storage::db::AppDb;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent};
@@ -50,18 +51,40 @@ pub struct AppState {
     pub daily_hub_module: Arc<DailyHubModule>,
 }
 
+fn attach_window_handlers(window: &tauri::WebviewWindow, telemetry_module: Arc<TelemetryModule>) {
+    let win_clone = window.clone();
+    window.on_window_event(move |event| match event {
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            let _ = telemetry_module.set_visibility(false);
+            let _ = win_clone.destroy();
+        }
+        tauri::WindowEvent::Focused(focused) => {
+            let _ = telemetry_module.set_visibility(*focused);
+        }
+        _ => {}
+    });
+}
+
 fn create_or_show_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.set_focus();
     } else {
-        let _ = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-            .title("Luminex Optimizer")
-            .inner_size(1100.0, 750.0)
-            .min_inner_size(900.0, 600.0)
-            .decorations(false)
-            .resizable(true)
-            .build();
+        let telemetry_module = app.state::<AppState>().telemetry_module.clone();
+        if let Ok(window) =
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .title("Luminex Optimizer")
+                .inner_size(1100.0, 750.0)
+                .min_inner_size(900.0, 600.0)
+                .decorations(false)
+                .resizable(true)
+                .build()
+        {
+            attach_window_handlers(&window, telemetry_module);
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
     }
 }
 
@@ -123,12 +146,15 @@ fn main() {
         daily_hub_module,
     };
 
+    let exiting = Arc::new(AtomicBool::new(false));
+    let exiting_for_setup = exiting.clone();
+
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             create_or_show_window(app);
         }))
         .manage(state)
-        .setup(|app| {
+        .setup(move |app| {
             // Setup system tray
             let show_i = match MenuItem::with_id(app, "show", "Show Window", true, None::<&str>) {
                 Ok(item) => item,
@@ -153,14 +179,20 @@ fn main() {
                 }
             };
 
-            let _tray = TrayIconBuilder::new()
+            let mut tray_builder = TrayIconBuilder::new();
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray_builder = tray_builder.icon(icon);
+            }
+            let exiting_for_tray = exiting_for_setup.clone();
+            let _tray = tray_builder
                 .menu(&menu)
                 .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id.as_ref() {
+                .on_menu_event(move |app, event| match event.id.as_ref() {
                     "show" => {
                         create_or_show_window(app);
                     }
                     "quit" => {
+                        exiting_for_tray.store(true, Ordering::SeqCst);
                         app.exit(0);
                     }
                     _ => {}
@@ -189,6 +221,11 @@ fn main() {
             let ai_studio = app_state.ai_studio_module.clone();
             let daily_hub = app_state.daily_hub_module.clone();
             let settings_clone = app_state.settings.clone();
+            let start_in_tray = app_state
+                .settings
+                .load()
+                .map(|settings| settings.start_in_tray)
+                .unwrap_or(false);
 
             tauri::async_runtime::spawn(async move {
                 #[cfg(debug_assertions)]
@@ -227,18 +264,12 @@ fn main() {
             // Listen to window events: destroy on close, throttle telemetry when unfocused
             let tel_for_win = app_state.telemetry_module.clone();
             if let Some(window) = app.get_webview_window("main") {
-                let win_clone = window.clone();
-                window.on_window_event(move |event| match event {
-                    tauri::WindowEvent::CloseRequested { api, .. } => {
-                        api.prevent_close();
-                        let _ = tel_for_win.set_visibility(false);
-                        let _ = win_clone.destroy();
-                    }
-                    tauri::WindowEvent::Focused(focused) => {
-                        let _ = tel_for_win.set_visibility(*focused);
-                    }
-                    _ => {}
-                });
+                if start_in_tray {
+                    let _ = window.destroy();
+                    let _ = tel_for_win.set_visibility(false);
+                } else {
+                    attach_window_handlers(&window, tel_for_win);
+                }
             }
 
             Ok(())
@@ -302,10 +333,20 @@ fn main() {
             ipc::probe_vpn_server,
         ]);
 
-    builder
-        .run(tauri::generate_context!())
-        .map_err(|e| tracing::error!("Error running app: {}", e))
-        .ok();
+    match builder.build(tauri::generate_context!()) {
+        Ok(app) => {
+            app.run(move |_app, event| {
+                if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                    if !exiting.load(Ordering::SeqCst) {
+                        api.prevent_exit();
+                    }
+                }
+            });
+        }
+        Err(e) => {
+            tracing::error!("Error building app: {}", e);
+        }
+    }
 }
 
 fn dirs_fallback() -> std::path::PathBuf {

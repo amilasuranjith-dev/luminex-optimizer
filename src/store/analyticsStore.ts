@@ -4,6 +4,7 @@ import type { NetworkTrendPoint } from "../bindings/NetworkTrendPoint";
 import type { CleanerTrendPoint } from "../bindings/CleanerTrendPoint";
 import type { SystemTrendPoint } from "../bindings/SystemTrendPoint";
 import type { PruneResult } from "../bindings/PruneResult";
+import { formatIpcError } from "../lib/ipcError";
 
 interface AnalyticsState {
   summary: AnalyticsSummary | null;
@@ -129,7 +130,7 @@ export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
     } catch (err) {
       set({
         isLoading: false,
-        error: err instanceof Error ? err.message : String(err),
+        error: formatIpcError(err),
       });
     }
   },
@@ -169,7 +170,7 @@ export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
     } catch (err) {
       set({
         isPruning: false,
-        error: err instanceof Error ? err.message : String(err),
+        error: formatIpcError(err),
       });
       return false;
     }
@@ -202,7 +203,7 @@ export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
     } catch (err) {
       set({
         exporting: false,
-        error: err instanceof Error ? err.message : String(err),
+        error: formatIpcError(err),
       });
       return null;
     }
