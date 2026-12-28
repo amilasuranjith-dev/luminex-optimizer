@@ -317,8 +317,19 @@ struct ChildTarget {
 }
 
 /// Collects direct children of `parent_pid` that are not protected and whose identity is known.
+/// Returns true only when `child_create_time_ms` is known (`> 0`) and not older than the parent,
+/// preventing a reused parent PID from matching an unrelated older process (A-12).
+pub fn is_valid_child_process(parent_create_time_ms: u64, child_create_time_ms: u64) -> bool {
+    parent_create_time_ms > 0
+        && child_create_time_ms > 0
+        && child_create_time_ms >= parent_create_time_ms
+}
+
 #[cfg(target_os = "windows")]
-fn collect_child_targets(parent_pid: u32) -> PlatformResult<Vec<ChildTarget>> {
+fn collect_child_targets(
+    parent_pid: u32,
+    parent_create_time_ms: u64,
+) -> PlatformResult<Vec<ChildTarget>> {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
@@ -368,8 +379,8 @@ fn collect_child_targets(parent_pid: u32) -> PlatformResult<Vec<ChildTarget>> {
             continue;
         }
         let (create_time_ms, _, _) = WindowsProcessProbe::get_process_create_time_and_memory(pid);
-        if create_time_ms == 0 {
-            // Identity unknown: never terminate a child we cannot re-identify later.
+        if !is_valid_child_process(parent_create_time_ms, create_time_ms) {
+            // Identity unknown or older than parent: never terminate an unrelated process (A-12).
             continue;
         }
         targets.push(ChildTarget {
@@ -1027,11 +1038,13 @@ impl ProcessProbe for WindowsProcessProbe {
             // 2. PID-reuse check: fail closed when either creation time is unknown (F-04)
             verify_pid_identity(expected_create_time_ms, proc_info.create_time_ms)?;
 
+            let parent_create_time_ms = proc_info.create_time_ms;
+
             tokio::task::spawn_blocking(move || {
                 // Snapshot direct children before the parent can exit, keeping their creation
                 // times so each can be identity-checked again before it is terminated.
                 let children = if tree {
-                    collect_child_targets(pid)?
+                    collect_child_targets(pid, parent_create_time_ms)?
                 } else {
                     Vec::new()
                 };
@@ -1097,8 +1110,20 @@ impl ProcessProbe for WindowsProcessProbe {
                     }
                 }
 
-                // Forced stage: TerminateProcess (only if the graceful stage did not finish it)
-                if !exited_gracefully {
+                // Graceful mode never silently escalates to TerminateProcess (A-12): if the
+                // process did not exit after WM_CLOSE, ask the user before forcing so unsaved
+                // work cannot be lost.
+                if !force && !exited_gracefully {
+                    // SAFETY: handle is open, owned by this closure, and closed once here.
+                    let _ = unsafe { CloseHandle(handle) };
+                    return Err(PlatformError::Win32 {
+                        code: 1460,
+                        message: "Process did not exit gracefully within 1.5s; retry with Force Stop to terminate immediately".to_string(),
+                    });
+                }
+
+                // Forced stage: TerminateProcess (explicit force=true only)
+                if force && !exited_gracefully {
                     // SAFETY: `handle` was opened with PROCESS_TERMINATE and is still open.
                     let term_result = unsafe { TerminateProcess(handle, 1) };
                     if term_result.is_err() {
@@ -1536,5 +1561,14 @@ mod pid_identity_regression_tests {
             verify_pid_identity(0, 1_700_000_000_000),
             Err(PlatformError::IdentityUnverified)
         ));
+    }
+
+    #[test]
+    fn child_start_time_filter_rejects_older_and_unknown_processes() {
+        assert!(is_valid_child_process(1_000, 1_000));
+        assert!(is_valid_child_process(1_000, 1_500));
+        assert!(!is_valid_child_process(1_000, 999));
+        assert!(!is_valid_child_process(1_000, 0));
+        assert!(!is_valid_child_process(0, 1_500));
     }
 }

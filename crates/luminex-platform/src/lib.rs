@@ -9,6 +9,7 @@ pub mod analytics;
 pub mod artifacts;
 pub mod cleaner;
 pub mod dev_toolkit;
+pub mod job_object;
 pub mod network;
 pub mod partition;
 pub mod process;

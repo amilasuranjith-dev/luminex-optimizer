@@ -701,10 +701,20 @@ impl AiHubModule {
             })?;
 
         let checked_at_ms = now_ms();
-        let probe_res = self
-            .http_client
-            .probe_quota(&row.base_url, &row.api_key, &row.default_model)
-            .await;
+        let cancel_opt = self.cancel_token.read().clone();
+        let probe_res = if let Some(token) = cancel_opt {
+            tokio::select! {
+                _ = token.cancelled() => Err(AppError::Module {
+                    id: "ai_hub".to_string(),
+                    reason: "Quota probe cancelled because AI Hub was disabled".to_string(),
+                }),
+                res = self.http_client.probe_quota(&row.base_url, &row.api_key, &row.default_model) => res,
+            }
+        } else {
+            self.http_client
+                .probe_quota(&row.base_url, &row.api_key, &row.default_model)
+                .await
+        };
 
         let result = match probe_res {
             Ok(raw) => {

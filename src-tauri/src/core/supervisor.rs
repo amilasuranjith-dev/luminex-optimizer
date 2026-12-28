@@ -60,9 +60,15 @@ impl ModuleSupervisor {
             let current_health = entry.module.health();
 
             if is_enabled
-                && (current_health == ModuleHealth::Disabled
-                    || current_health == ModuleHealth::Starting)
+                && matches!(
+                    current_health,
+                    ModuleHealth::Disabled | ModuleHealth::Starting | ModuleHealth::Failed(_)
+                )
             {
+                if let Some(old_token) = entry.cancel_token.take() {
+                    old_token.cancel();
+                    let _ = entry.module.stop().await;
+                }
                 let cancel_token = CancellationToken::new();
                 let ctx = ModuleContext {
                     cancel_token: cancel_token.clone(),
@@ -91,5 +97,60 @@ impl ModuleSupervisor {
         mods.iter()
             .map(|(id, entry)| (id.clone(), entry.module.health()))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use parking_lot::RwLock;
+
+    struct RestartableTestModule {
+        health: Arc<RwLock<ModuleHealth>>,
+    }
+
+    #[async_trait::async_trait]
+    impl LuminexModule for RestartableTestModule {
+        fn id(&self) -> &'static str {
+            "telemetry"
+        }
+        fn setting_key(&self) -> &'static str {
+            "enable_telemetry"
+        }
+        async fn start(&self, _ctx: ModuleContext) -> AppResult<()> {
+            *self.health.write() = ModuleHealth::Running;
+            Ok(())
+        }
+        async fn stop(&self) -> AppResult<()> {
+            *self.health.write() = ModuleHealth::Disabled;
+            Ok(())
+        }
+        fn health(&self) -> ModuleHealth {
+            self.health.read().clone()
+        }
+    }
+
+    #[tokio::test]
+    async fn supervisor_restarts_failed_module_when_enabled() -> AppResult<()> {
+        let db = AppDb::new_in_memory()?;
+        let supervisor = ModuleSupervisor::new(db);
+        let health = Arc::new(RwLock::new(ModuleHealth::Failed("crash".into())));
+        supervisor
+            .register(Box::new(RestartableTestModule {
+                health: health.clone(),
+            }))
+            .await;
+
+        let mut settings = AppSettings {
+            enable_telemetry: true,
+            ..Default::default()
+        };
+        supervisor.sync_with_settings(&settings).await?;
+        assert_eq!(*health.read(), ModuleHealth::Running);
+
+        settings.enable_telemetry = false;
+        supervisor.sync_with_settings(&settings).await?;
+        assert_eq!(*health.read(), ModuleHealth::Disabled);
+        Ok(())
     }
 }

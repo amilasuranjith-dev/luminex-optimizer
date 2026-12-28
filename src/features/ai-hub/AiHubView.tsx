@@ -494,6 +494,15 @@ export const AiHubView: React.FC = () => {
             </div>
 
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 text-xs">
+              {error && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-lg border border-red-500/40 bg-red-950/30 text-red-300 text-xs flex items-center gap-2"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-luminex-textMuted mb-1">Name</label>
                 <input

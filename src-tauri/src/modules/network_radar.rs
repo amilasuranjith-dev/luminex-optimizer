@@ -160,6 +160,12 @@ impl LuminexModule for NetworkRadarModule {
                     _ = tokio::time::sleep(std::time::Duration::from_secs(1)) => {
                         match probe.sample_adapters().await {
                             Ok(adapters) => {
+                                {
+                                    let mut h = health.lock().await;
+                                    if matches!(*h, ModuleHealth::Degraded(_)) {
+                                        *h = ModuleHealth::Running;
+                                    }
+                                }
                                 let mut phys_in_delta: u64 = 0;
                                 let mut phys_out_delta: u64 = 0;
                                 let mut tun_in_delta: u64 = 0;

@@ -1,14 +1,17 @@
 //! Bounded subprocess runner for the S13 and S14 modules.
 //!
 //! Programs are launched with an argument vector (never through a shell). Each captured stream is
-//! capped, and the child is killed when the timeout elapses. Call from a blocking context only
-//! (inside `spawn_blocking`), because it polls the child with short sleeps.
+//! capped, and on Windows the child is placed in a `KILL_ON_JOB_CLOSE` Job Object so timeouts and
+//! module cancellation terminate the entire process tree immediately (A-14). Call from a blocking
+//! context only (`spawn_blocking`).
 
 use crate::core::error::AppResult;
+use luminex_platform::job_object::KillOnCloseJob;
 use std::io::Read;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
+use tokio_util::sync::CancellationToken;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
 const READ_CHUNK: usize = 4096;
@@ -22,13 +25,35 @@ pub struct BoundedOutput {
     pub stderr: String,
 }
 
-/// Runs `program` with `args`, capturing at most `cap` bytes per stream, and kills it after `timeout`.
+/// Runs `program` with `args`, capturing at most `cap` bytes per stream, and kills the entire
+/// process tree after `timeout`.
 pub fn run_bounded(
     program: &str,
     args: &[String],
     timeout: Duration,
     cap: usize,
 ) -> AppResult<BoundedOutput> {
+    run_bounded_cancellable(program, args, timeout, cap, None)
+}
+
+/// Same as [`run_bounded`], additionally aborting immediately when `cancel` is triggered.
+pub fn run_bounded_cancellable(
+    program: &str,
+    args: &[String],
+    timeout: Duration,
+    cap: usize,
+    cancel: Option<CancellationToken>,
+) -> AppResult<BoundedOutput> {
+    if cancel.as_ref().is_some_and(CancellationToken::is_cancelled) {
+        return Ok(BoundedOutput {
+            exit_code: None,
+            success: false,
+            timed_out: true,
+            stdout: String::new(),
+            stderr: "Operation cancelled because module was stopped".to_string(),
+        });
+    }
+
     let mut command = Command::new(program);
     command
         .args(args)
@@ -43,7 +68,12 @@ pub fn run_bounded(
         command.creation_flags(CREATE_NO_WINDOW);
     }
 
+    let job = KillOnCloseJob::new().ok();
     let mut child = command.spawn()?;
+    if let Some(ref j) = job {
+        let _ = j.assign_pid(child.id());
+    }
+
     let out_reader = child
         .stdout
         .take()
@@ -58,7 +88,11 @@ pub fn run_bounded(
         match child.try_wait()? {
             Some(status) => break (status.code(), status.success(), false),
             None => {
-                if Instant::now() >= deadline {
+                let cancelled = cancel.as_ref().is_some_and(CancellationToken::is_cancelled);
+                if cancelled || Instant::now() >= deadline {
+                    // Dropping the KillOnCloseJob kills both the child and any grandchildren
+                    // holding inherited stdout/stderr pipe handles, unblocking reader threads.
+                    drop(job);
                     let _ = child.kill();
                     let _ = child.wait();
                     break (None, false, true);
@@ -113,13 +147,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn timeout_kills_a_long_running_child() -> AppResult<()> {
+    fn timeout_kills_a_long_running_child_tree_promptly() -> AppResult<()> {
         let args = vec!["-n".to_string(), "30".to_string(), "127.0.0.1".to_string()];
         let started = Instant::now();
         let out = run_bounded("ping", &args, Duration::from_millis(300), 1024)?;
         assert!(out.timed_out);
         assert!(!out.success);
-        assert!(started.elapsed() < Duration::from_secs(15));
+        assert!(started.elapsed() < Duration::from_secs(4));
+        Ok(())
+    }
+
+    #[test]
+    fn cancellation_token_stops_child_before_timeout() -> AppResult<()> {
+        let token = CancellationToken::new();
+        let token_bg = token.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(120));
+            token_bg.cancel();
+        });
+        let args = vec!["-n".to_string(), "30".to_string(), "127.0.0.1".to_string()];
+        let started = Instant::now();
+        let out =
+            run_bounded_cancellable("ping", &args, Duration::from_secs(10), 1024, Some(token))?;
+        assert!(out.timed_out);
+        assert!(!out.success);
+        assert!(started.elapsed() < Duration::from_secs(3));
         Ok(())
     }
 
