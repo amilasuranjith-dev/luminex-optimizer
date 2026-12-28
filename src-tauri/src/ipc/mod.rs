@@ -590,11 +590,12 @@ pub async fn get_goals(
 #[tauri::command]
 pub async fn toggle_goal(
     line_index: u32,
+    expected_text: String,
     state: State<'_, AppState>,
 ) -> Result<crate::modules::daily_hub::GoalsResponse, IpcError> {
     state
         .daily_hub_module
-        .toggle_goal(line_index)
+        .toggle_goal(line_index, expected_text)
         .await
         .map_err(IpcError::from)
 }

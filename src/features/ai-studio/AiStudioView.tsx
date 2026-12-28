@@ -292,6 +292,7 @@ export const AiStudioView: React.FC = () => {
             <span className="text-[11px] text-luminex-textMuted">Gemini writing model</span>
             <input
               value={model}
+              placeholder="gemini-3.6-flash"
               onChange={(e) => setModel(e.target.value)}
               className="w-full rounded-md bg-luminex-panelHover border border-emerald-500/20 px-2 py-1.5 text-xs text-luminex-text"
             />

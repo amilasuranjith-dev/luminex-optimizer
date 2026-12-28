@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { SocketEntry } from "../bindings/SocketEntry";
 import type { KillPreviewResponse } from "../bindings/KillPreviewResponse";
 import type { KillExecutionResult } from "../bindings/KillExecutionResult";
+import { formatIpcError } from "../lib/ipcError";
 
 interface PortsState {
   sockets: SocketEntry[];
@@ -117,7 +118,7 @@ export const usePortsStore = create<PortsState>((set, get) => ({
       }
     } catch (err) {
       set({
-        error: err instanceof Error ? err.message : String(err),
+        error: formatIpcError(err),
         loading: false,
       });
     }
@@ -151,7 +152,7 @@ export const usePortsStore = create<PortsState>((set, get) => ({
       }
     } catch (err) {
       set({
-        killError: err instanceof Error ? err.message : String(err),
+        killError: formatIpcError(err),
         killLoading: false,
       });
     }
@@ -189,7 +190,7 @@ export const usePortsStore = create<PortsState>((set, get) => ({
       }
     } catch (err) {
       set({
-        killError: err instanceof Error ? err.message : String(err),
+        killError: formatIpcError(err),
         killLoading: false,
       });
       return false;

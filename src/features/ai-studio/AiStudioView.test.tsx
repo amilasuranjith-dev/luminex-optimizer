@@ -20,7 +20,7 @@ const statusFixture: AiStudioStatus = {
   active_claude_key_masked: "sk-kk...9999",
   config: {
     learning_vault_path: "C:\\Users\\hp\\learning-vault",
-    gemini_model: "gemini-2.0-flash",
+    gemini_model: "gemini-3.6-flash",
     projects: [],
     career_hub_root: "E:\\Projects\\PERSONAL\\CAREER-HUB",
   },

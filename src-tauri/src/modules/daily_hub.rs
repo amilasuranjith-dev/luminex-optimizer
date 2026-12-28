@@ -193,7 +193,11 @@ impl DailyHubModule {
         .await
     }
 
-    pub async fn toggle_goal(&self, line_index: u32) -> AppResult<GoalsResponse> {
+    pub async fn toggle_goal(
+        &self,
+        line_index: u32,
+        expected_text: String,
+    ) -> AppResult<GoalsResponse> {
         self.ensure_running()?;
         let line_index = usize::try_from(line_index)
             .map_err(|_| AppError::Validation("Invalid goal line".to_string()))?;
@@ -203,7 +207,7 @@ impl DailyHubModule {
             let path = confined_child(&root, "GOALS.md")?;
             let content = read_full_document(&path)?
                 .ok_or_else(|| AppError::Validation("GOALS.md does not exist yet".to_string()))?;
-            let updated = toggle_checkbox_line(&content, line_index)?;
+            let updated = toggle_checkbox_line(&content, line_index, &expected_text)?;
             write_confined_text(&root, &path, &updated)?;
             read_goals(&path)
         })
@@ -347,6 +351,25 @@ fn read_daily_focus(path: &Path) -> AppResult<DailyFocus> {
     })
 }
 
+/// Parses a Markdown checkbox line into `(indent, checked, rest)`. The marker must be followed
+/// by whitespace (or end of line) so malformed prefixes are not treated as goals.
+fn parse_checkbox_line(line: &str) -> Option<(String, bool, &str)> {
+    let indent: String = line
+        .chars()
+        .take_while(|character| character.is_whitespace())
+        .collect();
+    let trimmed = line.trim_start();
+    let (checked, rest) = trimmed
+        .strip_prefix("- [ ]")
+        .map(|rest| (false, rest))
+        .or_else(|| trimmed.strip_prefix("- [x]").map(|rest| (true, rest)))
+        .or_else(|| trimmed.strip_prefix("- [X]").map(|rest| (true, rest)))?;
+    if !rest.is_empty() && !rest.starts_with(' ') && !rest.starts_with('\t') {
+        return None;
+    }
+    Some((indent, checked, rest))
+}
+
 fn read_goals(path: &Path) -> AppResult<GoalsResponse> {
     let read = read_capped_text(path, MAX_DOCUMENT_BYTES, false)?;
     let (text, missing, truncated) = match read {
@@ -355,13 +378,7 @@ fn read_goals(path: &Path) -> AppResult<GoalsResponse> {
     };
     let mut goals = Vec::new();
     for (index, line) in text.lines().enumerate() {
-        let body = line.trim_start();
-        let checkbox = body
-            .strip_prefix("- [ ]")
-            .map(|rest| (false, rest))
-            .or_else(|| body.strip_prefix("- [x]").map(|rest| (true, rest)))
-            .or_else(|| body.strip_prefix("- [X]").map(|rest| (true, rest)));
-        if let Some((checked, rest)) = checkbox {
+        if let Some((_, checked, rest)) = parse_checkbox_line(line) {
             if let Ok(line_index) = u32::try_from(index) {
                 goals.push(GoalItem {
                     line_index,
@@ -421,7 +438,17 @@ fn read_bounded_bytes(path: &Path) -> AppResult<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
-fn toggle_checkbox_line(content: &str, target_index: usize) -> AppResult<String> {
+fn toggle_checkbox_line(
+    content: &str,
+    target_index: usize,
+    expected_text: &str,
+) -> AppResult<String> {
+    let expected = expected_text.trim();
+    if expected.is_empty() {
+        return Err(AppError::Validation(
+            "The selected goal has no text to verify against GOALS.md".to_string(),
+        ));
+    }
     let mut found = false;
     let mut output = String::with_capacity(content.len());
     for (index, line) in content.split_inclusive('\n').enumerate() {
@@ -440,36 +467,18 @@ fn toggle_checkbox_line(content: &str, target_index: usize) -> AppResult<String>
         } else {
             ""
         };
-        let trimmed = line_body.trim_start();
-        let indent: String = line_body
-            .chars()
-            .take_while(|character| character.is_whitespace())
-            .collect();
-        let toggled = trimmed
-            .strip_prefix("- [ ]")
-            .map(|rest| format!("{indent}- [x]{rest}"))
-            .or_else(|| {
-                trimmed
-                    .strip_prefix("- [x]")
-                    .map(|rest| format!("{indent}- [ ]{rest}"))
-            })
-            .or_else(|| {
-                trimmed
-                    .strip_prefix("- [X]")
-                    .map(|rest| format!("{indent}- [ ]{rest}"))
-            });
-        match toggled {
-            Some(toggled) => {
-                output.push_str(&toggled);
-                output.push_str(ending);
-                found = true;
-            }
-            None => {
-                return Err(AppError::Validation(
-                    "The selected line is not a checkbox goal".to_string(),
-                ));
-            }
+        let (indent, checked, rest) = parse_checkbox_line(line_body).ok_or_else(|| {
+            AppError::Validation("The selected line is not a checkbox goal".to_string())
+        })?;
+        if rest.trim() != expected {
+            return Err(AppError::Validation(
+                "The selected goal changed in GOALS.md; refresh and try again".to_string(),
+            ));
         }
+        let marker = if checked { "- [ ]" } else { "- [x]" };
+        output.push_str(&format!("{indent}{marker}{rest}"));
+        output.push_str(ending);
+        found = true;
     }
     if !found {
         return Err(AppError::Validation(
@@ -907,10 +916,61 @@ mod tests {
     #[test]
     fn goal_toggling_preserves_other_lines_and_newlines() -> AppResult<()> {
         let original = "# Goals\r\n- [ ] First\r\n- [x] Second\r\n";
-        let toggled = toggle_checkbox_line(original, 1)?;
+        let toggled = toggle_checkbox_line(original, 1, "First")?;
         assert_eq!(toggled, "# Goals\r\n- [x] First\r\n- [x] Second\r\n");
-        assert!(toggle_checkbox_line(original, 0).is_err());
-        assert!(toggle_checkbox_line(original, 99).is_err());
+        assert!(toggle_checkbox_line(original, 0, "Goals").is_err());
+        assert!(toggle_checkbox_line(original, 99, "Missing").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn goal_toggling_verifies_checkbox_prefix_and_content() {
+        let original = "# Goals\n- [ ] First\n- [ ] Second\n- [ ]NoSpace\n";
+        assert!(toggle_checkbox_line(original, 1, "First").is_ok());
+        assert!(matches!(
+            toggle_checkbox_line(original, 1, "Second"),
+            Err(AppError::Validation(_))
+        ));
+        assert!(matches!(
+            toggle_checkbox_line(original, 3, "NoSpace"),
+            Err(AppError::Validation(_))
+        ));
+        assert!(matches!(
+            toggle_checkbox_line(original, 2, "   "),
+            Err(AppError::Validation(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn toggle_goal_module_command_checks_expected_text_and_writes() -> AppResult<()> {
+        let root = std::env::temp_dir().join(format!("daily_hub_goals_{}", safe_io::now_ms()));
+        std::fs::create_dir_all(&root)?;
+        let db = Arc::new(AppDb::new(root.join("test.db"))?);
+        db.set_setting(CAREER_ROOT_SETTING, &root.to_string_lossy())?;
+        std::fs::write(
+            root.join("GOALS.md"),
+            "# Goals\n- [ ] First\n- [ ] Second\n",
+        )?;
+        let probe = FakeSshProbe::new(output("1\n", true, false));
+        let module = DailyHubModule::with_ssh_probe(db.clone(), probe);
+        module
+            .start(ModuleContext {
+                cancel_token: CancellationToken::new(),
+                db: (*db).clone(),
+            })
+            .await?;
+
+        let mismatch = module.toggle_goal(1, "Second".to_string()).await;
+        assert!(matches!(mismatch, Err(AppError::Validation(_))));
+        assert!(std::fs::read_to_string(root.join("GOALS.md"))?.contains("- [ ] First"));
+
+        let updated = module.toggle_goal(1, "First".to_string()).await?;
+        assert!(updated.goals.first().is_some_and(|goal| goal.checked));
+        assert!(std::fs::read_to_string(root.join("GOALS.md"))?.contains("- [x] First"));
+
+        let non_checkbox = module.toggle_goal(0, "Goals".to_string()).await;
+        assert!(matches!(non_checkbox, Err(AppError::Validation(_))));
+        let _ = std::fs::remove_dir_all(&root);
         Ok(())
     }
 

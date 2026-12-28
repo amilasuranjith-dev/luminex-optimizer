@@ -23,7 +23,7 @@ use url::Url;
 
 const MODULE_ID: &str = "ai_studio";
 const DEFAULT_LEARNING_VAULT: &str = r"C:\Users\hp\learning-vault";
-const DEFAULT_GEMINI_MODEL: &str = "gemini-2.0-flash";
+const DEFAULT_GEMINI_MODEL: &str = "gemini-3.6-flash";
 const DEFAULT_CLAUDE_MODEL: &str = "claude-haiku-5-5";
 const GEMINI_ENDPOINT_BASE: &str = "https://generativelanguage.googleapis.com/v1beta/models";
 const ANTHROPIC_MESSAGES_PATH: &str = "/v1/messages";
@@ -418,20 +418,39 @@ pub trait GitLogSource: Send + Sync {
 /// Runs `git` with an argument vector, no shell, a 10 s timeout, and a capped output.
 pub struct SystemGitLog;
 
+/// Builds a hardened git argument vector. Safe `-c` overrides are placed before the subcommand
+/// so an untrusted repository `.git/config` cannot execute external programs.
+fn git_log_args(dir: &str) -> Vec<String> {
+    vec![
+        "-C".to_string(),
+        dir.to_string(),
+        "--no-pager".to_string(),
+        "-c".to_string(),
+        "core.fsmonitor=false".to_string(),
+        "-c".to_string(),
+        "core.sshCommand=false".to_string(),
+        "-c".to_string(),
+        "diff.external=".to_string(),
+        "-c".to_string(),
+        "gpg.program=".to_string(),
+        "-c".to_string(),
+        "protocol.ext.allow=never".to_string(),
+        "log".to_string(),
+        "--no-show-signature".to_string(),
+        "--no-textconv".to_string(),
+        "--no-ext-diff".to_string(),
+        "--oneline".to_string(),
+        "-n".to_string(),
+        GIT_LOG_COUNT.to_string(),
+    ]
+}
+
 #[async_trait::async_trait]
 impl GitLogSource for SystemGitLog {
     async fn oneline_log(&self, repo_dir: &Path) -> AppResult<String> {
         let dir = repo_dir.to_string_lossy().into_owned();
         run_blocking(move || {
-            let args = vec![
-                "-C".to_string(),
-                dir,
-                "--no-pager".to_string(),
-                "log".to_string(),
-                "--oneline".to_string(),
-                "-n".to_string(),
-                GIT_LOG_COUNT.to_string(),
-            ];
+            let args = git_log_args(&dir);
             let out = run_bounded(
                 "git",
                 &args,
@@ -471,7 +490,7 @@ pub fn validate_gemini_model(raw: &str) -> AppResult<String> {
         Ok(trimmed.to_string())
     } else {
         Err(AppError::Validation(
-            "Gemini model must look like gemini-2.0-flash".to_string(),
+            "Gemini model must look like gemini-3.6-flash".to_string(),
         ))
     }
 }
@@ -1498,6 +1517,48 @@ mod tests {
     }
 
     #[test]
+    fn git_log_arguments_include_config_hardening_before_the_subcommand() {
+        let args = git_log_args("C:\\repo");
+        let log_position = args.iter().position(|arg| arg == "log");
+        assert!(log_position.is_some());
+        let log_index = log_position.unwrap_or(usize::MAX);
+        for expected in [
+            "core.fsmonitor=false",
+            "core.sshCommand=false",
+            "diff.external=",
+            "gpg.program=",
+            "protocol.ext.allow=never",
+        ] {
+            let position = args.iter().position(|arg| arg == expected);
+            assert!(position.is_some(), "missing git config override {expected}");
+            assert!(
+                position.unwrap_or(usize::MAX) < log_index,
+                "{expected} must appear before the git subcommand"
+            );
+            let override_index = position.unwrap_or(0);
+            assert_eq!(
+                args.get(override_index.saturating_sub(1)),
+                Some(&"-c".to_string())
+            );
+        }
+        for expected in [
+            "--no-show-signature",
+            "--no-textconv",
+            "--no-ext-diff",
+            "--oneline",
+            "-n",
+            GIT_LOG_COUNT,
+        ] {
+            let position = args.iter().position(|arg| arg == expected);
+            assert!(position.is_some(), "missing git log flag {expected}");
+            assert!(
+                position.unwrap_or(0) > log_index,
+                "{expected} must appear after the git subcommand"
+            );
+        }
+    }
+
+    #[test]
     fn sanitizer_drops_separators_and_dots() {
         assert_eq!(sanitize_file_stem("../../etc/passwd"), "etcpasswd");
         assert_eq!(sanitize_file_stem("a/b\\c:d"), "abcd");
@@ -1521,9 +1582,10 @@ mod tests {
         ] {
             assert!(validate_https_base_url(bad).is_err(), "must reject {bad}");
         }
-        assert!(validate_gemini_model("gemini-2.0-flash").is_ok());
+        assert!(validate_gemini_model("gemini-3.6-flash").is_ok());
+        assert_eq!(DEFAULT_GEMINI_MODEL, "gemini-3.6-flash");
         for bad in [
-            "gemini-2.0-flash/../../x",
+            "gemini-3.6-flash/../../x",
             "../gemini",
             "gemini-x?key=1",
             "claude-haiku",

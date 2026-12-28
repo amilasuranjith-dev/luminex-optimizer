@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { AppSettings } from "../bindings/AppSettings";
+import { formatIpcError } from "../lib/ipcError";
 
 interface SettingsState {
   settings: AppSettings;
@@ -40,7 +41,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
         set({ settings: defaultSettings, loading: false });
       }
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = formatIpcError(e);
       set({ error: msg, loading: false });
     }
   },
@@ -68,7 +69,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
         return { settings: updated };
       });
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = formatIpcError(e);
       set({ error: msg });
     }
   },

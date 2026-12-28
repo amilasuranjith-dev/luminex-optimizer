@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { DiskLayout } from "../bindings/DiskLayout";
 import type { PartitionPreflightReport } from "../bindings/PartitionPreflightReport";
 import type { FeasibilityDryRunResult } from "../bindings/FeasibilityDryRunResult";
+import { formatIpcError } from "../lib/ipcError";
 
 interface PartitionState {
   disks: DiskLayout[];
@@ -141,7 +142,7 @@ export const usePartitionStore = create<PartitionState>((set, get) => ({
         });
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = formatIpcError(err);
       set({
         disks: MOCK_DISKS,
         preflight: MOCK_PREFLIGHT,
@@ -213,7 +214,7 @@ export const usePartitionStore = create<PartitionState>((set, get) => ({
         });
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = formatIpcError(err);
       set({ error: msg, isSimulating: false });
     }
   },

@@ -50,6 +50,8 @@ export const DailyHubView: React.FC = () => {
     loading,
     saving,
     probingServerId,
+    focusLoaded,
+    focusError,
     error,
     clearError,
     load,
@@ -66,6 +68,8 @@ export const DailyHubView: React.FC = () => {
       loading: state.loading,
       saving: state.saving,
       probingServerId: state.probingServerId,
+      focusLoaded: state.focusLoaded,
+      focusError: state.focusError,
       error: state.error,
       clearError: state.clearError,
       load: state.load,
@@ -198,10 +202,15 @@ export const DailyHubView: React.FC = () => {
           {!focus?.missing && !focus?.text && (
             <p className="text-[11px] text-luminex-textMuted">Your plan is empty. Add your two priorities above.</p>
           )}
+          {(focusError || (!focusLoaded && !loading)) && (
+            <p role="status" className="text-[11px] text-amber-300">
+              {focusError ?? "Today's plan has not loaded yet."} Saving is disabled until TODAY.md loads so existing notes cannot be overwritten.
+            </p>
+          )}
           <button
             type="button"
             onClick={() => void saveToday(todayDraft)}
-            disabled={saving || Boolean(focus?.truncated)}
+            disabled={saving || loading || !focusLoaded || Boolean(focusError) || Boolean(focus?.truncated)}
             className="flex items-center gap-2 px-3 py-2 rounded-lg border border-emerald-400/35 bg-emerald-500/10 text-[#00ff88] text-xs font-semibold hover:bg-emerald-500/20 disabled:opacity-40"
           >
             <Save className="w-3.5 h-3.5" aria-hidden="true" />
@@ -234,7 +243,7 @@ export const DailyHubView: React.FC = () => {
                   type="checkbox"
                   checked={goal.checked}
                   disabled={Boolean(goals.truncated)}
-                  onChange={() => void toggleGoal(goal.line_index)}
+                  onChange={() => void toggleGoal(goal.line_index, goal.text)}
                   className="mt-0.5 accent-[#00ff88]"
                 />
                 <span className={goal.checked ? "text-luminex-textMuted line-through" : ""}>{goal.text}</span>

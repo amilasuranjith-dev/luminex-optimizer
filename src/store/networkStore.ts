@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { NetworkSnapshot } from "../bindings/NetworkSnapshot";
 import type { DailyNetworkUsage } from "../bindings/DailyNetworkUsage";
+import { formatIpcError } from "../lib/ipcError";
 
 interface NetworkState {
   snapshot: NetworkSnapshot | null;
@@ -78,7 +79,7 @@ export const useNetworkStore = create<NetworkState>((set) => ({
         }));
       }
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : String(err), loading: false });
+      set({ error: formatIpcError(err), loading: false });
     }
   },
 
