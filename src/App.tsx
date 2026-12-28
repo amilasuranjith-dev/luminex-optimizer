@@ -14,14 +14,21 @@ import { SettingsView } from "./features/settings/SettingsView";
 import { AiStudioView } from "./features/ai-studio/AiStudioView";
 import { DailyHubView } from "./features/daily-hub/DailyHubView";
 import { useThemeStore } from "./store/themeStore";
+import { useSettingsStore } from "./store/settingsStore";
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>("dashboard");
   const syncSystemTheme = useThemeStore((state) => state.syncSystemTheme);
+  const loadSettings = useSettingsStore((state) => state.loadSettings);
 
   useEffect(() => {
     syncSystemTheme();
   }, [syncSystemTheme]);
+
+  useEffect(() => {
+    // Load persisted kill-switches before any feature view renders its enabled state.
+    void loadSettings();
+  }, [loadSettings]);
 
   return (
     <div className="min-h-screen hud-canvas text-luminex-text flex font-sans selection:bg-[#00ff88]/30 selection:text-[#00ff88]">

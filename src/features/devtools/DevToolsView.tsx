@@ -44,8 +44,10 @@ export const DevToolsView: React.FC = () => {
     modulesError,
     selectedModules,
     dryRunModules,
+    stalenessDays,
     lastSweepReport,
     scanArtifacts,
+    setStalenessDays,
     toggleModuleSelection,
     selectAllModules,
     setDryRunModules,
@@ -74,12 +76,12 @@ export const DevToolsView: React.FC = () => {
     throttleStatus,
     loadingThrottle,
     fetchThrottleStatus,
-  } = useDevToolsStore(useShallow((s) => ({ activeSubTab: s.activeSubTab, setActiveSubTab: s.setActiveSubTab, modules: s.modules, scanningModules: s.scanningModules, cleaningModules: s.cleaningModules, modulesError: s.modulesError, selectedModules: s.selectedModules, dryRunModules: s.dryRunModules, lastSweepReport: s.lastSweepReport, scanArtifacts: s.scanArtifacts, toggleModuleSelection: s.toggleModuleSelection, selectAllModules: s.selectAllModules, setDryRunModules: s.setDryRunModules, cleanSelectedArtifacts: s.cleanSelectedArtifacts, pathReport: s.pathReport, loadingPath: s.loadingPath, pathError: s.pathError, applyingPath: s.applyingPath, pathSuccessMessage: s.pathSuccessMessage, diagnosePath: s.diagnosePath, applyPathClean: s.applyPathClean, rollbackPath: s.rollbackPath, hostsProfiles: s.hostsProfiles, hostsError: s.hostsError, fetchHostsProfiles: s.fetchHostsProfiles, toggleProfileActive: s.toggleProfileActive, addHostsRule: s.addHostsRule, removeHostsRule: s.removeHostsRule, addNewProfile: s.addNewProfile, throttleStatus: s.throttleStatus, loadingThrottle: s.loadingThrottle, fetchThrottleStatus: s.fetchThrottleStatus })));
+  } = useDevToolsStore(useShallow((s) => ({ activeSubTab: s.activeSubTab, setActiveSubTab: s.setActiveSubTab, modules: s.modules, scanningModules: s.scanningModules, cleaningModules: s.cleaningModules, modulesError: s.modulesError, selectedModules: s.selectedModules, dryRunModules: s.dryRunModules, stalenessDays: s.stalenessDays, lastSweepReport: s.lastSweepReport, scanArtifacts: s.scanArtifacts, setStalenessDays: s.setStalenessDays, toggleModuleSelection: s.toggleModuleSelection, selectAllModules: s.selectAllModules, setDryRunModules: s.setDryRunModules, cleanSelectedArtifacts: s.cleanSelectedArtifacts, pathReport: s.pathReport, loadingPath: s.loadingPath, pathError: s.pathError, applyingPath: s.applyingPath, pathSuccessMessage: s.pathSuccessMessage, diagnosePath: s.diagnosePath, applyPathClean: s.applyPathClean, rollbackPath: s.rollbackPath, hostsProfiles: s.hostsProfiles, hostsError: s.hostsError, fetchHostsProfiles: s.fetchHostsProfiles, toggleProfileActive: s.toggleProfileActive, addHostsRule: s.addHostsRule, removeHostsRule: s.removeHostsRule, addNewProfile: s.addNewProfile, throttleStatus: s.throttleStatus, loadingThrottle: s.loadingThrottle, fetchThrottleStatus: s.fetchThrottleStatus })));
 
   const { settings, updateSetting } = useSettingsStore(useShallow((s) => ({ settings: s.settings, updateSetting: s.updateSetting })));
   const isEnabled = settings.enable_dev_toolkit;
 
-  const [stalenessDays, setStalenessDays] = useState(90);
+  const [confirmSweepDelete, setConfirmSweepDelete] = useState(false);
   const [newProfileName, setNewProfileName] = useState("");
   const [newIp, setNewIp] = useState("127.0.0.1");
   const [newHostname, setNewHostname] = useState("");
@@ -252,7 +254,13 @@ export const DevToolsView: React.FC = () => {
               </div>
 
               <button
-                onClick={() => void cleanSelectedArtifacts()}
+                onClick={() => {
+                  if (dryRunModules) {
+                    void cleanSelectedArtifacts();
+                  } else {
+                    setConfirmSweepDelete(true);
+                  }
+                }}
                 disabled={cleaningModules || selectedModules.size === 0}
                 className={`flex items-center gap-2 px-5 py-2 rounded-lg font-semibold text-xs transition shadow-lg ${
                   dryRunModules
@@ -409,6 +417,60 @@ export const DevToolsView: React.FC = () => {
               </div>
             )}
           </div>
+
+          {confirmSweepDelete && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+              role="presentation"
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="confirm-sweep-delete-title"
+                className="w-full max-w-md rounded-xl border border-red-500/40 bg-[#0b1220] p-6 shadow-2xl"
+              >
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+                  <div>
+                    <h3
+                      id="confirm-sweep-delete-title"
+                      className="text-sm font-bold text-gray-100"
+                    >
+                      Delete selected project files permanently?
+                    </h3>
+                    <p className="mt-2 text-xs text-gray-300">
+                      This will permanently delete{" "}
+                      <strong className="text-white">{selectedModules.size}</strong> selected
+                      folder{selectedModules.size === 1 ? "" : "s"} (
+                      <strong className="text-white font-mono">
+                        {formatBytes(totalSelectedModulesBytes)}
+                      </strong>
+                      ). This cannot be undone.
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-5 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmSweepDelete(false)}
+                    className="rounded-lg border border-gray-700 bg-gray-800 px-4 py-2 text-xs text-gray-200 hover:bg-gray-700"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmSweepDelete(false);
+                      void cleanSelectedArtifacts(true);
+                    }}
+                    className="rounded-lg bg-red-500 px-4 py-2 text-xs font-semibold text-white hover:bg-red-600"
+                  >
+                    Delete permanently
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

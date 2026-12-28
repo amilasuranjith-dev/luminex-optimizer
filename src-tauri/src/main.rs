@@ -231,11 +231,11 @@ fn main() {
                 window.on_window_event(move |event| match event {
                     tauri::WindowEvent::CloseRequested { api, .. } => {
                         api.prevent_close();
-                        tel_for_win.set_visibility(false);
+                        let _ = tel_for_win.set_visibility(false);
                         let _ = win_clone.destroy();
                     }
                     tauri::WindowEvent::Focused(focused) => {
-                        tel_for_win.set_visibility(*focused);
+                        let _ = tel_for_win.set_visibility(*focused);
                     }
                     _ => {}
                 });

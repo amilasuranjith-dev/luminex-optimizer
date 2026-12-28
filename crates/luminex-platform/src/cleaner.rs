@@ -160,6 +160,106 @@ pub fn is_reparse_point(path: &Path) -> bool {
     path.is_symlink()
 }
 
+/// Maximum nesting depth inspected by [`directory_has_protected_content`].
+pub const DIR_SHIELD_MAX_DEPTH: usize = 32;
+/// Maximum number of entries inspected by [`directory_has_protected_content`].
+pub const DIR_SHIELD_MAX_ENTRIES: usize = 250_000;
+
+/// Recursively verifies that a directory tree contains no Developer Shield protected
+/// entry (`.git`, `.env*`, `.claude`, `.ssh`, `.gnupg`, SDK homes, ...) and no nested
+/// directory symlink/junction. Reparse points are never traversed. A nested reparse
+/// point is rejected if it is a directory link/junction, cannot be canonicalized, or
+/// resolves to a protected path or outside the scanned directory. Harmless internal
+/// file symlinks (e.g. `node_modules/.bin` shims) are allowed. Fails closed when the
+/// tree cannot be fully inspected or exceeds the bounded depth/entry caps.
+///
+/// Returns `(true, reason)` when the entire directory must be skipped/rejected.
+pub fn directory_has_protected_content(dir: &Path) -> (bool, &'static str) {
+    if is_reparse_point(dir) {
+        return (true, "Directory is a symbolic link or junction");
+    }
+
+    let canonical_dir = match std::fs::canonicalize(dir) {
+        Ok(canonical) => canonical,
+        Err(_) => {
+            return (
+                true,
+                "Directory could not be canonicalized for verification",
+            )
+        }
+    };
+
+    let mut stack: Vec<(PathBuf, usize)> = vec![(dir.to_path_buf(), 0)];
+    let mut inspected: usize = 0;
+
+    while let Some((current, depth)) = stack.pop() {
+        if depth > DIR_SHIELD_MAX_DEPTH {
+            return (true, "Directory exceeds maximum verification depth");
+        }
+        let entries = match std::fs::read_dir(&current) {
+            Ok(entries) => entries,
+            Err(_) => return (true, "Directory contents could not be verified"),
+        };
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(_) => return (true, "Nested directory entry could not be read"),
+            };
+            inspected = inspected.saturating_add(1);
+            if inspected > DIR_SHIELD_MAX_ENTRIES {
+                return (true, "Directory exceeds maximum verification entry count");
+            }
+            let path = entry.path();
+            let (protected, reason) = is_path_protected(&path);
+            if protected {
+                return (true, reason);
+            }
+            if is_reparse_point(&path) {
+                // Never traverse into a reparse point. Reject directory links/junctions,
+                // unresolvable links, and links escaping the scanned directory or pointing
+                // at protected paths. Only internal file symlinks are tolerated.
+                let target = match std::fs::canonicalize(&path) {
+                    Ok(target) => target,
+                    Err(_) => return (true, "Directory contains an unresolved symbolic link"),
+                };
+                let (target_protected, target_reason) = is_path_protected(&target);
+                if target_protected {
+                    return (true, target_reason);
+                }
+                if !target.starts_with(&canonical_dir) {
+                    return (
+                        true,
+                        "Directory contains a symbolic link escaping the directory",
+                    );
+                }
+                let is_dir_link = std::fs::metadata(&target)
+                    .map(|meta| meta.is_dir())
+                    .unwrap_or(true);
+                if is_dir_link {
+                    return (
+                        true,
+                        "Directory contains a directory symbolic link or junction",
+                    );
+                }
+                continue;
+            }
+            match std::fs::symlink_metadata(&path) {
+                Ok(meta) if meta.is_dir() => {
+                    let next_depth = match depth.checked_add(1) {
+                        Some(next) if next <= DIR_SHIELD_MAX_DEPTH => next,
+                        _ => return (true, "Directory exceeds maximum verification depth"),
+                    };
+                    stack.push((path, next_depth));
+                }
+                Ok(_) => {}
+                Err(_) => return (true, "Nested entry could not be inspected"),
+            }
+        }
+    }
+
+    (false, "")
+}
+
 /// Calculates directory size without traversing reparse points.
 pub fn get_dir_size_bounded(dir: &Path, max_depth: usize) -> u64 {
     if max_depth == 0 || is_reparse_point(dir) {
@@ -361,6 +461,11 @@ impl CleanerProbe for WindowsCleanerProbe {
 
                     if let Ok(meta) = std::fs::symlink_metadata(&path) {
                         let is_dir = meta.is_dir();
+                        if is_dir && directory_has_protected_content(&path).0 {
+                            // A nested protected file/folder or reparse point shields the
+                            // entire directory from being counted or deleted.
+                            continue;
+                        }
                         let size = if is_dir {
                             get_dir_size_bounded(&path, 4)
                         } else {
@@ -407,6 +512,16 @@ impl CleanerProbe for WindowsCleanerProbe {
             Ok(m) => m,
             Err(_) => return Ok(0),
         };
+
+        if meta.is_dir() {
+            let (has_protected, reason) = directory_has_protected_content(path);
+            if has_protected {
+                return Err(PlatformError::ProtectedProcess(format!(
+                    "Developer Shield prevented deletion of {:?}: {}",
+                    path, reason
+                )));
+            }
+        }
 
         let size = if meta.is_dir() {
             get_dir_size_bounded(path, 4)
@@ -536,6 +651,15 @@ impl CleanerProbe for FakeCleanerProbe {
                 reason
             )));
         }
+        if path.is_dir() {
+            let (has_protected, reason) = directory_has_protected_content(path);
+            if has_protected {
+                return Err(PlatformError::ProtectedProcess(format!(
+                    "Protected directory content: {}",
+                    reason
+                )));
+            }
+        }
 
         let mut list = self.candidates.lock();
         let path_str = path.to_string_lossy();
@@ -656,5 +780,102 @@ mod shield_regression_tests {
     fn ordinary_cache_directory_is_not_shielded() {
         let (prot, _) = is_path_protected(Path::new(r"C:\Users\dev\AppData\Local\Temp\cache"));
         assert!(!prot);
+    }
+
+    fn temp_shield_dir(tag: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        std::env::temp_dir().join(format!("luminex_shield_{}_{}", tag, nanos))
+    }
+
+    #[test]
+    fn directory_with_nested_dot_git_or_dot_env_is_rejected() {
+        let git_dir = temp_shield_dir("nested_git");
+        let env_dir = temp_shield_dir("nested_env");
+        let git_inner = git_dir.join("cache").join(".git");
+        assert!(std::fs::create_dir_all(&git_inner).is_ok());
+        assert!(std::fs::write(git_inner.join("HEAD"), b"ref: refs/heads/main").is_ok());
+        assert!(std::fs::create_dir_all(env_dir.join("cache")).is_ok());
+        assert!(std::fs::write(env_dir.join("cache").join(".env"), b"SECRET=1").is_ok());
+
+        let (git_prot, _) = directory_has_protected_content(&git_dir);
+        assert!(git_prot, "nested .git must shield the entire directory");
+        let (env_prot, _) = directory_has_protected_content(&env_dir);
+        assert!(env_prot, "nested .env must shield the entire directory");
+
+        let _ = std::fs::remove_dir_all(&git_dir);
+        let _ = std::fs::remove_dir_all(&env_dir);
+    }
+
+    #[cfg(unix)]
+    fn create_file_symlink(target: &Path, link: &Path) -> std::io::Result<()> {
+        std::os::unix::fs::symlink(target, link)
+    }
+
+    #[cfg(windows)]
+    fn create_file_symlink(target: &Path, link: &Path) -> std::io::Result<()> {
+        std::os::windows::fs::symlink_file(target, link)
+    }
+
+    #[test]
+    fn symlink_escaping_directory_is_rejected() {
+        let outside_dir = temp_shield_dir("symlink_outside");
+        let inside_dir = temp_shield_dir("symlink_inside");
+        assert!(std::fs::create_dir_all(&outside_dir).is_ok());
+        assert!(std::fs::create_dir_all(&inside_dir).is_ok());
+        let outside_file = outside_dir.join("outside.txt");
+        assert!(std::fs::write(&outside_file, b"external").is_ok());
+        let link = inside_dir.join("escape.txt");
+
+        if create_file_symlink(&outside_file, &link).is_err() {
+            // Creating symlinks may require elevated/developer-mode privileges on Windows.
+            let _ = std::fs::remove_dir_all(&outside_dir);
+            let _ = std::fs::remove_dir_all(&inside_dir);
+            return;
+        }
+
+        let (prot, _) = directory_has_protected_content(&inside_dir);
+        assert!(
+            prot,
+            "symlink escaping the scanned directory must be rejected"
+        );
+
+        let _ = std::fs::remove_dir_all(&outside_dir);
+        let _ = std::fs::remove_dir_all(&inside_dir);
+    }
+
+    #[tokio::test]
+    async fn scan_and_delete_refuse_directory_with_nested_secrets() {
+        let probe = WindowsCleanerProbe::new();
+
+        for (tag, nested) in [("git", "cache/.git/config"), ("env", "cache/.env.local")] {
+            let dir = temp_shield_dir(tag);
+            let nested_path = dir.join(nested);
+            if let Some(parent) = nested_path.parent() {
+                assert!(std::fs::create_dir_all(parent).is_ok());
+            }
+            assert!(std::fs::write(&nested_path, b"secret").is_ok());
+            assert!(std::fs::write(dir.join("junk.tmp"), b"junk").is_ok());
+
+            let scanned = probe
+                .scan_category(CleanCategory::SystemJunk)
+                .await
+                .unwrap_or_default();
+            let dir_str = dir.to_string_lossy();
+            assert!(
+                scanned.iter().all(|c| c.path.as_str() != dir_str.as_ref()),
+                "directory with nested {nested} must not be listed as a candidate"
+            );
+
+            let del_res = probe.delete_item(&dir).await;
+            assert!(
+                matches!(del_res, Err(PlatformError::ProtectedProcess(_))),
+                "delete must reject directory with nested {nested}"
+            );
+            assert!(dir.exists(), "rejected directory must remain intact");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }

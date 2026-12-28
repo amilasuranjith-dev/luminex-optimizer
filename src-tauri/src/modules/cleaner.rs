@@ -39,10 +39,21 @@ impl CleanerModule {
         }
     }
 
+    fn ensure_running(&self) -> AppResult<()> {
+        if self.health() == ModuleHealth::Disabled {
+            return Err(AppError::Module {
+                id: "cleaner".to_string(),
+                reason: "Cleaner module is disabled in Settings".to_string(),
+            });
+        }
+        Ok(())
+    }
+
     pub async fn preview_clean_plan(
         &self,
         categories: Vec<CleanCategory>,
     ) -> AppResult<CleanPreviewResponse> {
+        self.ensure_running()?;
         let mut all_candidates = Vec::new();
         let mut total_bytes: u64 = 0;
 
@@ -96,6 +107,7 @@ impl CleanerModule {
         selected_paths: Vec<String>,
         dry_run: bool,
     ) -> AppResult<CleanExecutionReport> {
+        self.ensure_running()?;
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or(Duration::ZERO)
@@ -227,6 +239,7 @@ impl CleanerModule {
     }
 
     pub fn get_audit_history(&self, limit: usize) -> AppResult<Vec<CleanerAuditEntry>> {
+        self.ensure_running()?;
         self.db.get_cleaner_audit_history(limit)
     }
 }
@@ -276,6 +289,7 @@ impl LuminexModule for CleanerModule {
 mod tests {
     use super::*;
     use luminex_platform::{FakeCleanerProbe, RiskLevel};
+    use tokio_util::sync::CancellationToken;
 
     #[tokio::test]
     async fn test_cleaner_preview_and_dry_run() -> AppResult<()> {
@@ -288,7 +302,12 @@ mod tests {
         ));
         let db = Arc::new(AppDb::new(&db_path)?);
         let probe = Arc::new(FakeCleanerProbe::new());
-        let module = CleanerModule::with_probe(probe, db);
+        let module = CleanerModule::with_probe(probe, db.clone());
+        let ctx = ModuleContext {
+            cancel_token: CancellationToken::new(),
+            db: (*db).clone(),
+        };
+        module.start(ctx).await?;
 
         let preview = module
             .preview_clean_plan(vec![
@@ -348,7 +367,12 @@ mod tests {
             });
         }
         let probe = Arc::new(fake_probe);
-        let module = CleanerModule::with_probe(probe, db);
+        let module = CleanerModule::with_probe(probe, db.clone());
+        let ctx = ModuleContext {
+            cancel_token: CancellationToken::new(),
+            db: (*db).clone(),
+        };
+        module.start(ctx).await?;
 
         let preview = module
             .preview_clean_plan(vec![CleanCategory::DevCaches])
@@ -362,6 +386,29 @@ mod tests {
         assert!(report.skipped_count >= 1);
 
         let _ = std::fs::remove_file(&db_path);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_cleaner_disabled_rejects_operational_calls() -> AppResult<()> {
+        let db = Arc::new(AppDb::new_in_memory()?);
+        let module = CleanerModule::with_probe(Arc::new(FakeCleanerProbe::new()), db);
+        assert_eq!(module.health(), ModuleHealth::Disabled);
+
+        assert!(matches!(
+            module
+                .preview_clean_plan(vec![CleanCategory::SystemJunk])
+                .await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.execute_clean_plan("plan", vec![], true).await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.get_audit_history(10),
+            Err(AppError::Module { .. })
+        ));
         Ok(())
     }
 }

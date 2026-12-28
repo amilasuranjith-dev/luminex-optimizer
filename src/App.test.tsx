@@ -1,13 +1,26 @@
-import { beforeEach, describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import App from "./App";
 import { useThemeStore } from "./store/themeStore";
+import { useSettingsStore } from "./store/settingsStore";
 
 beforeEach(() => {
   useThemeStore.getState().syncSystemTheme();
 });
 
 describe("Luminex App Shell & Cyber-Emerald HUD (S00 + S10)", () => {
+  it("loads saved settings on startup so kill-switches are applied before views render", () => {
+    const original = useSettingsStore.getState().loadSettings;
+    const loadSettings = vi.fn(async () => {});
+    useSettingsStore.setState({ loadSettings });
+    try {
+      render(<App />);
+      expect(loadSettings).toHaveBeenCalledTimes(1);
+    } finally {
+      useSettingsStore.setState({ loadSettings: original });
+    }
+  });
+
   it("renders the header, navigation tabs, and enforces locked dark mode", () => {
     render(<App />);
     expect(screen.getByRole("heading", { name: /Luminex Optimizer/i })).toBeInTheDocument();

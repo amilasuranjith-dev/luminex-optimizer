@@ -57,28 +57,31 @@ pub fn get_memory_baseline() -> Result<usize, IpcError> {
 pub fn get_telemetry_snapshot(
     state: State<'_, AppState>,
 ) -> Result<Option<luminex_platform::TelemetrySnapshot>, IpcError> {
-    Ok(state.telemetry_module.get_snapshot())
+    state
+        .telemetry_module
+        .get_snapshot()
+        .map_err(IpcError::from)
 }
 
 #[tauri::command]
 pub fn get_telemetry_history(
     state: State<'_, AppState>,
 ) -> Result<Vec<luminex_platform::TelemetrySnapshot>, IpcError> {
-    Ok(state.telemetry_module.get_history())
+    state.telemetry_module.get_history().map_err(IpcError::from)
 }
 
 #[tauri::command]
 pub fn get_network_snapshot(
     state: State<'_, AppState>,
 ) -> Result<Option<crate::modules::network_radar::NetworkSnapshot>, IpcError> {
-    Ok(state.network_module.get_snapshot())
+    state.network_module.get_snapshot().map_err(IpcError::from)
 }
 
 #[tauri::command]
 pub fn get_network_history(
     state: State<'_, AppState>,
 ) -> Result<Vec<crate::modules::network_radar::NetworkSnapshot>, IpcError> {
-    Ok(state.network_module.get_history())
+    state.network_module.get_history().map_err(IpcError::from)
 }
 
 #[tauri::command]
@@ -87,8 +90,8 @@ pub fn get_daily_network_usage(
     state: State<'_, AppState>,
 ) -> Result<Option<crate::storage::db::DailyNetworkUsage>, IpcError> {
     state
-        .db
-        .get_daily_network_usage(&date)
+        .network_module
+        .get_daily_usage(&state.db, &date)
         .map_err(IpcError::from)
 }
 

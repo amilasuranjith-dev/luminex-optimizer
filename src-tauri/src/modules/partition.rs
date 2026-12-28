@@ -27,11 +27,23 @@ impl PartitionModule {
         }
     }
 
+    fn ensure_running(&self) -> AppResult<()> {
+        if self.health() == ModuleHealth::Disabled {
+            return Err(AppError::Module {
+                id: "partitioner".to_string(),
+                reason: "Partitioner module is disabled in Settings".to_string(),
+            });
+        }
+        Ok(())
+    }
+
     pub async fn get_disk_layouts(&self) -> AppResult<Vec<DiskLayout>> {
+        self.ensure_running()?;
         self.provider.get_disk_layouts().map_err(AppError::Platform)
     }
 
     pub async fn get_preflight_report(&self) -> AppResult<PartitionPreflightReport> {
+        self.ensure_running()?;
         self.provider
             .get_preflight_report()
             .map_err(AppError::Platform)
@@ -44,6 +56,7 @@ impl PartitionModule {
         target_partition: String,
         requested_bytes: u64,
     ) -> AppResult<FeasibilityDryRunResult> {
+        self.ensure_running()?;
         self.provider
             .simulate_transfer(
                 disk_index,
@@ -116,6 +129,16 @@ mod tests {
 
         assert_eq!(module.health(), ModuleHealth::Disabled);
 
+        let db = crate::storage::db::AppDb::new_in_memory()?;
+        let token = CancellationToken::new();
+        let ctx = ModuleContext {
+            cancel_token: token.clone(),
+            db,
+        };
+
+        module.start(ctx).await?;
+        assert_eq!(module.health(), ModuleHealth::Running);
+
         let layouts = module.get_disk_layouts().await?;
         assert!(!layouts.is_empty());
 
@@ -134,18 +157,36 @@ mod tests {
         assert!(!sim.directly_adjacent);
         assert!(!sim.transfer_possible_without_relocation);
 
-        let db = crate::storage::db::AppDb::new_in_memory()?;
-        let token = CancellationToken::new();
-        let ctx = ModuleContext {
-            cancel_token: token.clone(),
-            db,
-        };
-
-        module.start(ctx).await?;
-        assert_eq!(module.health(), ModuleHealth::Running);
-
         module.stop().await?;
         assert_eq!(module.health(), ModuleHealth::Disabled);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_partition_disabled_rejects_operational_calls() -> AppResult<()> {
+        let fake = Arc::new(FakePartitionProvider::new());
+        let module = PartitionModule::with_provider(fake);
+        assert_eq!(module.health(), ModuleHealth::Disabled);
+
+        assert!(matches!(
+            module.get_disk_layouts().await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.get_preflight_report().await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module
+                .simulate_transfer(
+                    0,
+                    Some("D:".to_string()),
+                    "C:".to_string(),
+                    10 * 1024 * 1024 * 1024,
+                )
+                .await,
+            Err(AppError::Module { .. })
+        ));
         Ok(())
     }
 }

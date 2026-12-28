@@ -1,4 +1,4 @@
-use crate::core::error::AppResult;
+use crate::core::error::{AppError, AppResult};
 use crate::core::module::{LuminexModule, ModuleContext, ModuleHealth};
 #[cfg(test)]
 use luminex_platform::FakeTelemetryProbe;
@@ -48,17 +48,31 @@ impl TelemetryModule {
         Self::with_probe(Arc::new(FakeTelemetryProbe::new()))
     }
 
-    pub fn get_snapshot(&self) -> Option<TelemetrySnapshot> {
-        self.watch_rx.borrow().clone()
+    fn ensure_running(&self) -> AppResult<()> {
+        if self.health() == ModuleHealth::Disabled {
+            return Err(AppError::Module {
+                id: "telemetry".to_string(),
+                reason: "Telemetry module is disabled in Settings".to_string(),
+            });
+        }
+        Ok(())
     }
 
-    pub fn get_history(&self) -> Vec<TelemetrySnapshot> {
+    pub fn get_snapshot(&self) -> AppResult<Option<TelemetrySnapshot>> {
+        self.ensure_running()?;
+        Ok(self.watch_rx.borrow().clone())
+    }
+
+    pub fn get_history(&self) -> AppResult<Vec<TelemetrySnapshot>> {
+        self.ensure_running()?;
         let guard = self.history.lock();
-        guard.iter().cloned().collect()
+        Ok(guard.iter().cloned().collect())
     }
 
-    pub fn set_visibility(&self, visible: bool) {
+    pub fn set_visibility(&self, visible: bool) -> AppResult<()> {
+        self.ensure_running()?;
         self.is_visible.store(visible, Ordering::Relaxed);
+        Ok(())
     }
 }
 
@@ -170,9 +184,9 @@ mod tests {
             assert_eq!(module.health(), ModuleHealth::Running);
 
             let snap = module.get_snapshot();
-            assert!(snap.is_some());
+            assert!(matches!(snap, Ok(Some(_))));
             let hist = module.get_history();
-            assert!(!hist.is_empty());
+            assert!(hist.map(|h| !h.is_empty()).unwrap_or(false));
 
             // Test stop
             token.cancel();
@@ -180,5 +194,20 @@ mod tests {
             assert!(stop_res.is_ok());
             assert_eq!(module.health(), ModuleHealth::Disabled);
         }
+    }
+
+    #[test]
+    fn test_telemetry_disabled_rejects_operational_calls() {
+        let module = TelemetryModule::for_test();
+        assert_eq!(module.health(), ModuleHealth::Disabled);
+        assert!(matches!(
+            module.get_snapshot(),
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(module.get_history(), Err(AppError::Module { .. })));
+        assert!(matches!(
+            module.set_visibility(false),
+            Err(AppError::Module { .. })
+        ));
     }
 }

@@ -42,17 +42,34 @@ impl PortHunterModule {
         }
     }
 
-    pub fn get_sockets(&self) -> Vec<SocketEntry> {
+    fn ensure_running(&self) -> AppResult<()> {
+        if self.health() == ModuleHealth::Disabled {
+            return Err(AppError::Module {
+                id: "port_hunter".to_string(),
+                reason: "Port Hunter module is disabled in Settings".to_string(),
+            });
+        }
+        Ok(())
+    }
+
+    fn cached_sockets(&self) -> Vec<SocketEntry> {
         self.sockets_rx.borrow().clone()
     }
 
+    pub fn get_sockets(&self) -> AppResult<Vec<SocketEntry>> {
+        self.ensure_running()?;
+        Ok(self.cached_sockets())
+    }
+
     pub async fn refresh_sockets_now(&self) -> AppResult<Vec<SocketEntry>> {
+        self.ensure_running()?;
         let list = self.probe.get_sockets().await.map_err(AppError::Platform)?;
         let _ = self.sockets_tx.send(list.clone());
         Ok(list)
     }
 
     pub async fn preview_kill(&self, pid: u32) -> AppResult<KillPreviewResponse> {
+        self.ensure_running()?;
         let details = self
             .probe
             .get_process_details(pid)
@@ -65,7 +82,7 @@ impl PortHunterModule {
         }
 
         // 2. Scan ports owned by this process
-        let current_sockets = self.get_sockets();
+        let current_sockets = self.cached_sockets();
         let mut ports = Vec::new();
         for s in &current_sockets {
             if s.pid == pid && !ports.contains(&s.local_port) {
@@ -128,6 +145,7 @@ impl PortHunterModule {
         force: bool,
         tree: bool,
     ) -> AppResult<KillExecutionResult> {
+        self.ensure_running()?;
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or(Duration::ZERO)
@@ -155,7 +173,7 @@ impl PortHunterModule {
             .map_err(AppError::Platform)?;
 
         // 4. Update cached sockets
-        let mut current = self.get_sockets();
+        let mut current = self.cached_sockets();
         current.retain(|s| s.pid != plan.pid);
         let _ = self.sockets_tx.send(current);
 
@@ -310,6 +328,25 @@ mod tests {
         let stop_res = module.stop().await;
         assert!(stop_res.is_ok());
         assert_eq!(module.health(), ModuleHealth::Disabled);
-        assert!(module.get_sockets().is_empty());
+        assert!(matches!(module.get_sockets(), Err(AppError::Module { .. })));
+    }
+
+    #[tokio::test]
+    async fn test_port_hunter_disabled_rejects_operational_calls() {
+        let module = PortHunterModule::with_probe(Arc::new(FakeProcessProbe::new()));
+        assert_eq!(module.health(), ModuleHealth::Disabled);
+        assert!(matches!(module.get_sockets(), Err(AppError::Module { .. })));
+        assert!(matches!(
+            module.refresh_sockets_now().await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.preview_kill(31415).await,
+            Err(AppError::Module { .. })
+        ));
+        assert!(matches!(
+            module.execute_kill("missing-plan", false, false).await,
+            Err(AppError::Module { .. })
+        ));
     }
 }
