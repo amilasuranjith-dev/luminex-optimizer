@@ -299,6 +299,55 @@ pub fn pick_healthiest_profile(profiles: &[ClaudeKeyProfile]) -> Option<&ClaudeK
         .map(|(_, p)| p)
 }
 
+const MAX_ROTATED_SETTINGS_BACKUPS: usize = 5;
+
+/// Deletes older rotated `settings.json.*.bak` backups, keeping the original
+/// `settings.json.bak` plus at most `keep_rotated` newest rotated backups.
+fn prune_rotated_backups(settings_path: &Path, keep_rotated: usize) -> AppResult<()> {
+    let parent = match settings_path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    let file_name = match settings_path.file_name().and_then(|name| name.to_str()) {
+        Some(name) => name,
+        None => return Ok(()),
+    };
+    let prefix = format!("{}.", file_name);
+    let primary_name = format!("{}.bak", file_name);
+    let entries = match std::fs::read_dir(parent) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+
+    let mut rotated: Vec<(std::time::SystemTime, String, PathBuf)> = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if name_str == primary_name || !name_str.starts_with(&prefix) || !name_str.ends_with(".bak")
+        {
+            continue;
+        }
+        let modified = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .unwrap_or(std::time::UNIX_EPOCH);
+        rotated.push((modified, name_str.to_string(), entry.path()));
+    }
+    rotated.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    for (_, name, path) in rotated.into_iter().skip(keep_rotated) {
+        if let Err(e) = std::fs::remove_file(&path) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!("Failed to prune settings backup {}: {}", name, e);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Writes `original` to a backup that never overwrites an existing file (F-09).
 /// The first backup is `settings.json.bak`; later ones get a unique suffix.
 fn create_unique_backup(settings_path: &Path, original: &[u8]) -> AppResult<PathBuf> {
@@ -317,6 +366,9 @@ fn create_unique_backup(settings_path: &Path, original: &[u8]) -> AppResult<Path
             Ok(mut file) => {
                 file.write_all(original)?;
                 file.sync_all()?;
+                if let Err(e) = prune_rotated_backups(settings_path, MAX_ROTATED_SETTINGS_BACKUPS) {
+                    tracing::warn!("Failed to prune old Claude settings backups: {}", e);
+                }
                 return Ok(candidate);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -1294,6 +1346,51 @@ mod hardening_regression_tests {
             append_capped(&mut buf, &[b'x'; 1000], MAX_RESPONSE_BYTES);
         }
         assert_eq!(buf.len(), MAX_RESPONSE_BYTES);
+    }
+
+    #[test]
+    fn prune_rotated_backups_keeps_primary_and_newest_five() -> AppResult<()> {
+        let dir = std::env::temp_dir().join(format!("luminex_prune_bak_{}", now_ms()));
+        std::fs::create_dir_all(&dir)?;
+        let settings = dir.join("settings.json");
+        std::fs::write(&settings, "{}")?;
+        let primary = dir.join("settings.json.bak");
+        std::fs::write(&primary, "PRIMARY")?;
+
+        let base = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        for index in 0..8u64 {
+            let path = dir.join(format!("settings.json.{index}.bak"));
+            std::fs::write(&path, format!("rotated-{index}"))?;
+            let modified = base + Duration::from_secs(index * 60);
+            std::fs::File::options()
+                .write(true)
+                .open(&path)?
+                .set_modified(modified)?;
+        }
+
+        prune_rotated_backups(&settings, MAX_ROTATED_SETTINGS_BACKUPS)?;
+
+        assert_eq!(std::fs::read_to_string(&primary)?, "PRIMARY");
+        assert_eq!(std::fs::read_to_string(&settings)?, "{}");
+        for index in 0..3u64 {
+            assert!(!dir.join(format!("settings.json.{index}.bak")).exists());
+        }
+        for index in 3..8u64 {
+            assert!(dir.join(format!("settings.json.{index}.bak")).exists());
+        }
+        let remaining_rotated = std::fs::read_dir(&dir)?
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                name.starts_with("settings.json.")
+                    && name != "settings.json.bak"
+                    && name.ends_with(".bak")
+            })
+            .count();
+        assert_eq!(remaining_rotated, MAX_ROTATED_SETTINGS_BACKUPS);
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 
     #[test]

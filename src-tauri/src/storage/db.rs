@@ -6,8 +6,8 @@ use std::thread;
 
 use luminex_platform::{
     calculate_tunnel_overhead_ratio, format_cleaner_trends_csv, format_export_json,
-    format_network_trends_csv, AnalyticsSummary, CleanerTrendPoint, NetworkTrendPoint, PruneResult,
-    SystemTrendPoint,
+    format_network_trends_csv, protect_secret, unprotect_secret, AnalyticsSummary,
+    CleanerTrendPoint, NetworkTrendPoint, PruneResult, SystemTrendPoint,
 };
 use serde::{Deserialize, Serialize};
 
@@ -795,8 +795,13 @@ impl AppDb {
                 budget_usd,
                 respond_to,
             } => {
-                let res = conn
-                    .execute(
+                let res = (|| -> AppResult<()> {
+                    let stored_api_key = if api_key.is_empty() {
+                        String::new()
+                    } else {
+                        protect_secret(&api_key)?
+                    };
+                    conn.execute(
                         "INSERT INTO claude_api_keys (
                             id, label, account_email, base_url, api_key, default_model,
                             budget_usd, last_status, is_active, created_at, updated_at
@@ -814,14 +819,15 @@ impl AppDb {
                             label,
                             account_email,
                             base_url,
-                            api_key,
+                            stored_api_key,
                             default_model,
                             budget_usd,
                             now_ms
                         ],
                     )
-                    .map(|_| ())
-                    .map_err(AppError::from);
+                    .map(|_| ())?;
+                    Ok(())
+                })();
                 let _ = respond_to.send(res);
             }
             DbWriteTask::DeleteClaudeKey { id, respond_to } => {
@@ -886,24 +892,29 @@ impl AppDb {
                 value,
                 respond_to,
             } => {
-                let outcome = match value {
-                    Some(secret) => conn
-                        .execute(
-                            "INSERT INTO ai_studio_secrets (name, value, updated_at) VALUES (?1, ?2, ?3)
-                             ON CONFLICT(name) DO UPDATE SET
-                                value = excluded.value,
-                                updated_at = excluded.updated_at",
-                            rusqlite::params![name, secret, now_ms],
-                        )
-                        .map(|_| ()),
+                let outcome: AppResult<()> = match value {
+                    Some(secret) => match protect_secret(&secret) {
+                        Ok(protected) => conn
+                            .execute(
+                                "INSERT INTO ai_studio_secrets (name, value, updated_at) VALUES (?1, ?2, ?3)
+                                 ON CONFLICT(name) DO UPDATE SET
+                                    value = excluded.value,
+                                    updated_at = excluded.updated_at",
+                                rusqlite::params![name, protected, now_ms],
+                            )
+                            .map(|_| ())
+                            .map_err(AppError::from),
+                        Err(err) => Err(AppError::Platform(err)),
+                    },
                     None => conn
                         .execute(
                             "DELETE FROM ai_studio_secrets WHERE name = ?1",
                             rusqlite::params![name],
                         )
-                        .map(|_| ()),
+                        .map(|_| ())
+                        .map_err(AppError::from),
                 };
-                let _ = respond_to.send(outcome.map_err(AppError::from));
+                let _ = respond_to.send(outcome);
             }
             DbWriteTask::InsertAiStudioPost {
                 created_at_ms,
@@ -1652,7 +1663,9 @@ impl AppDb {
         })?;
         let mut results = Vec::new();
         for item in rows {
-            results.push(item?);
+            let mut row = item?;
+            row.api_key = unprotect_secret(&row.api_key)?;
+            results.push(row);
         }
         Ok(results)
     }
@@ -1675,12 +1688,13 @@ impl AppDb {
             let is_active_int: i64 = row.get(11)?;
             let created_at: i64 = row.get(12)?;
             let updated_at: i64 = row.get(13)?;
+            let stored_key: String = row.get(4)?;
             Ok(Some(ClaudeKeyRow {
                 id: row.get(0)?,
                 label: row.get(1)?,
                 account_email: row.get(2)?,
                 base_url: row.get(3)?,
-                api_key: row.get(4)?,
+                api_key: unprotect_secret(&stored_key)?,
                 default_model: row.get(5)?,
                 budget_usd: row.get(6)?,
                 last_spend_usd: row.get(7)?,
@@ -1718,7 +1732,10 @@ impl AppDb {
         let mut stmt = conn.prepare("SELECT value FROM ai_studio_secrets WHERE name = ?1")?;
         let mut rows = stmt.query(rusqlite::params![name])?;
         match rows.next()? {
-            Some(row) => Ok(Some(row.get(0)?)),
+            Some(row) => {
+                let stored: String = row.get(0)?;
+                Ok(Some(unprotect_secret(&stored)?))
+            }
             None => Ok(None),
         }
     }
@@ -1945,6 +1962,82 @@ mod tests {
             .ok_or_else(|| AppError::Internal("missing dry_run audit entry".to_string()))?;
         assert_eq!(dry_run_entry.bytes_freed, 9999);
 
+        let _ = std::fs::remove_file(&db_path);
+        Ok(())
+    }
+
+    #[test]
+    fn test_secrets_are_encrypted_at_rest_and_legacy_plaintext_still_reads() -> AppResult<()> {
+        let db_path = std::env::temp_dir().join(format!(
+            "luminex_secrets_test_{}.db",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let db = AppDb::new(&db_path)?;
+        db.upsert_claude_key(ClaudeKeyUpsert {
+            id: "k1".to_string(),
+            label: "Key 1".to_string(),
+            account_email: "dev@example.com".to_string(),
+            base_url: "https://api.ai.kodekloud.com".to_string(),
+            api_key: "sk-ant-db-secret-1234".to_string(),
+            default_model: "claude-haiku-5-5".to_string(),
+            budget_usd: 0.5,
+        })?;
+        db.set_ai_studio_secret("gemini", Some("AIza-secret-db-5678"))?;
+
+        let conn = Connection::open(&db_path)?;
+        let stored_key: String = conn.query_row(
+            "SELECT api_key FROM claude_api_keys WHERE id = 'k1'",
+            [],
+            |row| row.get(0),
+        )?;
+        let stored_gemini: String = conn.query_row(
+            "SELECT value FROM ai_studio_secrets WHERE name = 'gemini'",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(stored_key.starts_with("dpapi:v1:"));
+        assert!(!stored_key.contains("sk-ant-db-secret-1234"));
+        assert!(stored_gemini.starts_with("dpapi:v1:"));
+        assert!(!stored_gemini.contains("AIza-secret-db-5678"));
+
+        let row = db
+            .get_claude_key("k1")?
+            .ok_or_else(|| AppError::Internal("missing claude key".to_string()))?;
+        assert_eq!(row.api_key, "sk-ant-db-secret-1234");
+        assert_eq!(
+            db.list_claude_keys()?
+                .first()
+                .map(|entry| entry.api_key.as_str()),
+            Some("sk-ant-db-secret-1234")
+        );
+        assert_eq!(
+            db.get_ai_studio_secret("gemini")?,
+            Some("AIza-secret-db-5678".to_string())
+        );
+
+        // Legacy plaintext rows keep working until re-saved.
+        conn.execute(
+            "UPDATE claude_api_keys SET api_key = ?1 WHERE id = 'k1'",
+            rusqlite::params!["legacy-plain-key"],
+        )?;
+        conn.execute(
+            "UPDATE ai_studio_secrets SET value = ?1 WHERE name = 'gemini'",
+            rusqlite::params!["legacy-gemini"],
+        )?;
+        assert_eq!(
+            db.get_claude_key("k1")?.map(|entry| entry.api_key),
+            Some("legacy-plain-key".to_string())
+        );
+        assert_eq!(
+            db.get_ai_studio_secret("gemini")?,
+            Some("legacy-gemini".to_string())
+        );
+
+        drop(conn);
+        drop(db);
         let _ = std::fs::remove_file(&db_path);
         Ok(())
     }
