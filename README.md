@@ -51,8 +51,10 @@ Rust application: IPC, feature modules, settings, and lifecycle
 
 ## Safety and data handling
 
-- Cleanup and process actions use review steps and safeguards before carrying out supported changes.
-- Protected paths and processes are excluded from risky operations, and cleanup activity is recorded locally.
+- Cleanup and process actions use preview-then-execute plans with confirmation and safeguards before carrying out supported changes.
+- A recursive Developer Shield excludes protected paths (including nested `.git`, `.env`, `.ssh`, and `.claude` files), processes, and escaping symlinks; cleanup activity is audited locally.
+- Locally stored API keys are encrypted at rest with Windows DPAPI (`CryptProtectData`), and command lines / harvested notes are redacted before display or external AI calls.
+- Every module respects its Settings kill-switch, and background system tray mode (`start_in_tray`) keeps monitoring active when the window is closed.
 - Partition information is currently read-only.
 - AI provider requests and SSH quota checks require user configuration and an internet connection. The SSH quota check is read-only.
 
@@ -107,7 +109,8 @@ pwsh -ExecutionPolicy Bypass -File scripts/verify.ps1
 ```text
 src/                         React interface, feature pages, and state stores
 src-tauri/src/               Tauri application, IPC, Rust modules, and storage
-crates/luminex-platform/     Windows system probes and platform operations
+crates/luminex-platform/     Windows system probes, DPAPI, Job Objects, and FFI
+crates/luminex-helper/       Isolated privileged-helper stub (closed op enum)
 src/bindings/                TypeScript bindings generated from Rust types
-docs/                        Product requirements, decisions, and slice notes
+docs/                        Product requirements, decisions, and audit notes
 ```
