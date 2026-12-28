@@ -167,6 +167,7 @@ Do not reorder or merge slices without approval. S08 additionally requires its f
 ## 10. Git, Docs, Communication
 
 - Branch per slice; small, Conventional Commits; no force-push; no committing build artifacts or secrets.
+- **No AI attribution in commits (STRICT):** NEVER add `Co-Authored-By:`, `Authored-By:`, or any AI/model/agent attribution trailers or signatures to git commit messages. Commits must carry only the repository owner's configured git author so only the user appears in the contributor list.
 - Keep `docs/PROGRESS.md` current: slice table (status, date, notes) + Parking lot + Open questions.
 - Decisions with trade-offs → `docs/adr/NNNN-title.md` (context, options, decision, consequences).
 - Communication: concise, factual, no filler. Report deviations and blockers immediately. Ask a question only when blocked or when two readings of the spec are materially different; otherwise take the safest reading and state it.
@@ -182,3 +183,4 @@ Do not reorder or merge slices without approval. S08 additionally requires its f
 - Weakening lints/tests/CSP/capabilities to get green
 - Fabricating sensor values, benchmarks, or test results
 - Silent deviations from the spec
+- Adding `Co-Authored-By:` or any AI/agent attribution trailers to git commits
