@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 
 const invokeMock = vi.hoisted(() => vi.fn());
 
@@ -19,10 +19,10 @@ const statusFixture: AiStudioStatus = {
   active_claude_label: "KodeKloud #1",
   active_claude_key_masked: "sk-kk...9999",
   config: {
-    learning_vault_path: "C:\\Users\\hp\\learning-vault",
+    learning_vault_path: "C:\\Users\\example\\learning-vault",
     gemini_model: "gemini-3.6-flash",
     projects: [],
-    career_hub_root: "E:\\Projects\\PERSONAL\\CAREER-HUB",
+    career_hub_root: "D:\\Workspace\\career-hub",
   },
 };
 
@@ -105,5 +105,26 @@ describe("AiStudioView (S13)", () => {
     render(<AiStudioView />);
     expect(screen.getByRole("button", { name: /Creating drafts/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Preview what will be used/i })).toBeDisabled();
+  });
+
+  it("preserves unsaved folder edits when status refreshes after saving Gemini key (A-28)", () => {
+    const { rerender } = render(<AiStudioView />);
+    const vaultInput = screen.getByLabelText(/Learning notes folder/i) as HTMLInputElement;
+    fireEvent.change(vaultInput, { target: { value: "D:\\Unsaved\\Vault" } });
+    expect(vaultInput.value).toBe("D:\\Unsaved\\Vault");
+
+    // Simulate status update triggered by saving a Gemini key
+    act(() => {
+      useAiStudioStore.setState({
+        status: {
+          ...statusFixture,
+          gemini_key_masked: "AIzaS...9999",
+        },
+      });
+    });
+    rerender(<AiStudioView />);
+    expect((screen.getByLabelText(/Learning notes folder/i) as HTMLInputElement).value).toBe(
+      "D:\\Unsaved\\Vault"
+    );
   });
 });

@@ -108,6 +108,12 @@ impl CleanerModule {
         dry_run: bool,
     ) -> AppResult<CleanExecutionReport> {
         self.ensure_running()?;
+        if selected_paths.is_empty() {
+            return Err(AppError::Validation(
+                "At least one candidate path must be selected before executing a clean plan"
+                    .to_string(),
+            ));
+        }
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or(Duration::ZERO)
@@ -141,8 +147,7 @@ impl CleanerModule {
         let mut skipped_count: usize = 0;
 
         for cand in &plan.candidates {
-            // If selected_paths is non-empty, only process matching paths
-            if !selected_paths.is_empty() && !selected_paths.contains(&cand.path) {
+            if !selected_paths.contains(&cand.path) {
                 continue;
             }
 
@@ -320,9 +325,16 @@ mod tests {
         assert_eq!(preview.candidates.len(), 2);
         assert!(preview.total_bytes > 0);
 
-        // Execute in dry run
-        let report = module
+        // Empty selection must be rejected without consuming the plan (A-30)
+        let empty_res = module
             .execute_clean_plan(&preview.plan_id, vec![], true)
+            .await;
+        assert!(matches!(empty_res, Err(AppError::Validation(_))));
+
+        // Execute in dry run with explicit selected paths
+        let selected: Vec<String> = preview.candidates.iter().map(|c| c.path.clone()).collect();
+        let report = module
+            .execute_clean_plan(&preview.plan_id, selected.clone(), true)
             .await?;
 
         assert!(report.dry_run);
@@ -331,7 +343,7 @@ mod tests {
 
         // Plan replay should fail
         let replay_res = module
-            .execute_clean_plan(&preview.plan_id, vec![], true)
+            .execute_clean_plan(&preview.plan_id, selected, true)
             .await;
         assert!(replay_res.is_err());
 
@@ -378,8 +390,9 @@ mod tests {
             .preview_clean_plan(vec![CleanCategory::DevCaches])
             .await?;
 
+        let selected: Vec<String> = preview.candidates.iter().map(|c| c.path.clone()).collect();
         let report = module
-            .execute_clean_plan(&preview.plan_id, vec![], false)
+            .execute_clean_plan(&preview.plan_id, selected, false)
             .await?;
 
         // The .git/config candidate must be skipped!

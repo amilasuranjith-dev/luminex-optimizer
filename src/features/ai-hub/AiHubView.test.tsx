@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import { AiHubView } from "./AiHubView";
 import { useAiHubStore } from "../../store/aiHubStore";
@@ -70,5 +70,37 @@ describe("AiHubView (S12)", () => {
     expect(screen.getByText(/422 ExceededBudget/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Dismiss error/i }));
     expect(screen.queryByText(/422 ExceededBudget/i)).not.toBeInTheDocument();
+  });
+
+  it("requires confirmation dialog before deleting an API key (A-27)", () => {
+    const deleteSpy = vi.fn().mockResolvedValue(true);
+    useAiHubStore.setState({
+      deleteKey: deleteSpy,
+      keys: [
+        {
+          id: "kk-del",
+          label: "KodeKloud #2",
+          account_email: "dev2@example.com",
+          base_url: "https://api.ai.kodekloud.com",
+          api_key_masked: "sk-kk...2222",
+          default_model: "claude-haiku-5-5",
+          budget_usd: 0.5,
+          last_spend_usd: null,
+          last_remaining_pct: null,
+          est_tokens_left: null,
+          last_status: "Unknown",
+          last_checked_ms: null,
+          is_active: false,
+        },
+      ],
+    });
+
+    render(<AiHubView />);
+    fireEvent.click(screen.getByRole("button", { name: /Delete KodeKloud #2/i }));
+    expect(deleteSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: /Delete Claude account key/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Confirm delete/i }));
+    expect(deleteSpy).toHaveBeenCalledWith("kk-del");
   });
 });

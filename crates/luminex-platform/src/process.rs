@@ -485,37 +485,19 @@ impl WindowsProcessProbe {
     }
 
     #[cfg(target_os = "windows")]
-    fn get_process_create_time_and_memory(pid: u32) -> (u64, u64, String) {
-        use windows::Win32::Foundation::CloseHandle;
+    fn creation_time_ms_from_handle(handle: windows::Win32::Foundation::HANDLE) -> u64 {
         use windows::Win32::Foundation::FILETIME;
-        use windows::Win32::System::ProcessStatus::{
-            GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
-        };
-        use windows::Win32::System::Threading::{
-            GetProcessTimes, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_FORMAT,
-            PROCESS_QUERY_LIMITED_INFORMATION,
-        };
-
-        if pid == 0 {
-            return (0, 0, "System Idle Process".to_string());
-        }
-        if pid == 4 {
-            return (0, 0, "System".to_string());
-        }
-
-        // SAFETY: OpenProcess takes plain integer arguments and returns an owned handle or an error; every success path closes that handle exactly once.
-        let handle = match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
-            Ok(h) => h,
-            Err(_) => return (0, 0, String::new()),
-        };
+        use windows::Win32::System::Threading::GetProcessTimes;
 
         let mut create_time = FILETIME::default();
         let mut exit_time = FILETIME::default();
         let mut kernel_time = FILETIME::default();
         let mut user_time = FILETIME::default();
 
-        // SAFETY: handle is a live process handle opened above and not yet closed; out-parameters are initialised locals valid for the duration of the call.
-        let create_time_ms = if unsafe {
+        // SAFETY: `handle` is an open process handle with PROCESS_QUERY_LIMITED_INFORMATION
+        // owned by the caller; all four FILETIME out-parameters are initialized stack locals
+        // valid for the duration of this call.
+        if unsafe {
             GetProcessTimes(
                 handle,
                 &mut create_time,
@@ -533,7 +515,34 @@ impl WindowsProcessProbe {
             unix_100ns / 10_000
         } else {
             0
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    fn get_process_create_time_and_memory(pid: u32) -> (u64, u64, String) {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::ProcessStatus::{
+            GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
         };
+        use windows::Win32::System::Threading::{
+            OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_FORMAT,
+            PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+
+        if pid == 0 {
+            return (0, 0, "System Idle Process".to_string());
+        }
+        if pid == 4 {
+            return (0, 0, "System".to_string());
+        }
+
+        // SAFETY: OpenProcess takes plain integer arguments and returns an owned handle or an error; every success path closes that handle exactly once.
+        let handle = match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
+            Ok(h) => h,
+            Err(_) => return (0, 0, String::new()),
+        };
+
+        let create_time_ms = Self::creation_time_ms_from_handle(handle);
 
         let mut mem_counters = PROCESS_MEMORY_COUNTERS::default();
         let mem_size = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
@@ -1068,6 +1077,15 @@ impl ProcessProbe for WindowsProcessProbe {
                     }
                 };
 
+                // Re-verify process creation time directly on the opened handle before acting
+                // to eliminate any TOCTOU window between get_process_details and OpenProcess (A-30).
+                let handle_ct = WindowsProcessProbe::creation_time_ms_from_handle(handle);
+                if let Err(err) = verify_pid_identity(expected_create_time_ms, handle_ct) {
+                    // SAFETY: handle is open, owned by this closure, and closed once here.
+                    let _ = unsafe { CloseHandle(handle) };
+                    return Err(err);
+                }
+
                 // Graceful stage: post WM_CLOSE if not force
                 let mut exited_gracefully = false;
                 if !force {
@@ -1140,22 +1158,26 @@ impl ProcessProbe for WindowsProcessProbe {
                 let _ = unsafe { CloseHandle(handle) };
 
                 // Children are terminated on BOTH the graceful and forced paths (F-03).
-                // Each child is identity-checked again immediately before termination (F-04).
+                // Each child handle is opened with query+terminate rights and identity-checked
+                // directly on the opened handle before TerminateProcess (F-04, A-30).
                 if tree {
                     for child in children {
-                        let live_ct =
-                            WindowsProcessProbe::get_process_create_time_and_memory(child.pid).0;
-                        if verify_pid_identity(child.create_time_ms, live_ct).is_err() {
-                            continue;
-                        }
-                        // SAFETY: OpenProcess returns an owned handle or an error; it is closed
-                        // immediately after TerminateProcess on the same handle.
-                        if let Ok(child_handle) =
-                            // SAFETY: OpenProcess takes plain integer arguments and returns an owned handle or an error; every success path closes that handle exactly once.
-                            unsafe { OpenProcess(PROCESS_TERMINATE, false, child.pid) }
-                        {
-                            // SAFETY: child_handle was opened with PROCESS_TERMINATE just above.
-                            let _ = unsafe { TerminateProcess(child_handle, 1) };
+                        // SAFETY: OpenProcess takes plain integer arguments and returns an owned
+                        // handle or an error; every success path closes that handle exactly once.
+                        if let Ok(child_handle) = unsafe {
+                            OpenProcess(
+                                PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+                                false,
+                                child.pid,
+                            )
+                        } {
+                            let live_ct =
+                                WindowsProcessProbe::creation_time_ms_from_handle(child_handle);
+                            if verify_pid_identity(child.create_time_ms, live_ct).is_ok() {
+                                // SAFETY: child_handle was opened with PROCESS_TERMINATE just above
+                                // and its creation time matched the captured child identity.
+                                let _ = unsafe { TerminateProcess(child_handle, 1) };
+                            }
                             // SAFETY: child_handle is open and closed exactly once here.
                             let _ = unsafe { CloseHandle(child_handle) };
                         }

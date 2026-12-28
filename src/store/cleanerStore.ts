@@ -149,13 +149,15 @@ export const useCleanerStore = create<CleanerState>((set, get) => ({
           selectedPaths: new Set(res.candidates.map((c) => c.path)),
           isScanning: false,
         });
-      } else {
+      } else if (import.meta.env.DEV) {
         const res = MOCK_PREVIEW;
         set({
           previewPlan: res,
           selectedPaths: new Set(res.candidates.map((c) => c.path)),
           isScanning: false,
         });
+      } else {
+        set({ isScanning: false });
       }
     } catch (err) {
       set({
@@ -192,7 +194,7 @@ export const useCleanerStore = create<CleanerState>((set, get) => ({
         });
         await get().fetchAuditHistory();
         return true;
-      } else {
+      } else if (import.meta.env.DEV) {
         const report: CleanExecutionReport = {
           plan_id: plan.plan_id,
           freed_bytes: plan.candidates
@@ -209,6 +211,9 @@ export const useCleanerStore = create<CleanerState>((set, get) => ({
           isExecuting: false,
         });
         return true;
+      } else {
+        set({ isExecuting: false });
+        return false;
       }
     } catch (err) {
       set({
@@ -228,8 +233,10 @@ export const useCleanerStore = create<CleanerState>((set, get) => ({
           limit: 50,
         });
         set({ auditHistory: history, loadingAudit: false });
-      } else {
+      } else if (import.meta.env.DEV) {
         set({ auditHistory: MOCK_AUDIT, loadingAudit: false });
+      } else {
+        set({ loadingAudit: false });
       }
     } catch {
       set({ loadingAudit: false });

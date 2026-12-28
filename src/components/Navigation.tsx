@@ -1,4 +1,5 @@
 import React from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
   LayoutDashboard,
   KeyRound,
@@ -12,6 +13,8 @@ import {
   Sparkles,
   CalendarDays,
 } from "lucide-react";
+import { useAiHubStore } from "../store/aiHubStore";
+import { useSettingsStore } from "../store/settingsStore";
 
 export type TabId =
   | "dashboard"
@@ -41,9 +44,33 @@ interface NavTab {
 }
 
 export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }) => {
+  const keyCount = useAiHubStore((s) => s.keys.length);
+  const { settings } = useSettingsStore(
+    useShallow((s) => ({ settings: s.settings }))
+  );
+
+  const activeModuleCount = [
+    settings.enable_telemetry,
+    settings.enable_network_radar,
+    settings.enable_port_hunter,
+    settings.enable_cleaner,
+    settings.enable_dev_toolkit,
+    settings.enable_analytics,
+    settings.enable_partitioner,
+    settings.enable_ai_hub,
+    settings.enable_ai_studio,
+    settings.enable_daily_hub,
+  ].filter(Boolean).length;
+
   const tabs: NavTab[] = [
     { id: "dashboard", label: "Overview", icon: LayoutDashboard, enabled: true },
-    { id: "ai-hub", label: "AI Keys", icon: KeyRound, enabled: true, badge: "5" },
+    {
+      id: "ai-hub",
+      label: "AI Keys",
+      icon: KeyRound,
+      enabled: true,
+      badge: keyCount > 0 ? String(keyCount) : undefined,
+    },
     { id: "network", label: "Internet Use", icon: Radio, enabled: true },
     { id: "ports", label: "Connections", icon: Cpu, enabled: true },
     { id: "cleaner", label: "Clean Up", icon: Trash2, enabled: true },
@@ -121,10 +148,20 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
       <div className="p-4 border-t border-emerald-500/20 text-xs text-luminex-textMuted">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#00ff88] shadow-[0_0_8px_#00ff88]" />
-            <span className="font-medium text-luminex-text">Online</span>
+            <span
+              className={`w-2 h-2 rounded-full ${
+                activeModuleCount > 0
+                  ? "bg-[#00ff88] shadow-[0_0_8px_#00ff88]"
+                  : "bg-slate-500"
+              }`}
+            />
+            <span className="font-medium text-luminex-text">
+              {activeModuleCount > 0 ? `${activeModuleCount} active` : "Standby"}
+            </span>
           </div>
-          <span className="numeric text-[10px] text-emerald-400/80">PROTECTED</span>
+          <span className="numeric text-[10px] text-emerald-400/80">
+            {settings.enable_cleaner ? "SHIELD ON" : "SHIELD OFF"}
+          </span>
         </div>
       </div>
     </aside>

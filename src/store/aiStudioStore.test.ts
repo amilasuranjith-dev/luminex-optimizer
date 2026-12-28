@@ -16,10 +16,10 @@ const statusFixture: AiStudioStatus = {
   active_claude_label: "KodeKloud #1",
   active_claude_key_masked: "sk-kk...9999",
   config: {
-    learning_vault_path: "C:\\Users\\hp\\learning-vault",
+    learning_vault_path: "C:\\Users\\example\\learning-vault",
     gemini_model: "gemini-3.6-flash",
     projects: [],
-    career_hub_root: "E:\\Projects\\PERSONAL\\CAREER-HUB",
+    career_hub_root: "D:\\Workspace\\career-hub",
   },
 };
 

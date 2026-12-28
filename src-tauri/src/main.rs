@@ -4,7 +4,10 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing
+    clippy::indexing_slicing,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::dbg_macro
 )]
 
 mod core;
@@ -256,9 +259,8 @@ fn main() {
                 supervisor
                     .register(Box::new(DailyHubAdapter(daily_hub)))
                     .await;
-                if let Ok(settings) = settings_clone.load() {
-                    let _ = supervisor.sync_with_settings(&settings).await;
-                }
+                let settings = settings_clone.load_or_fail_safe();
+                let _ = supervisor.sync_with_settings(&settings).await;
             });
 
             // Listen to window events: destroy on close, throttle telemetry when unfocused

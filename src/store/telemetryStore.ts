@@ -30,8 +30,8 @@ export const useTelemetryStore = create<TelemetryState>((set) => ({
             error: null,
           }));
         }
-      } else {
-        // Fallback for Vitest and browser previews
+      } else if (import.meta.env.DEV) {
+        // Fallback for Vitest and browser previews only (A-34)
         const fallback: TelemetrySnapshot = {
           cpu_memory: {
             cpu_usage_pct: 22.4,
@@ -60,6 +60,8 @@ export const useTelemetryStore = create<TelemetryState>((set) => ({
           loading: false,
           error: null,
         }));
+      } else {
+        set({ loading: false });
       }
     } catch (err) {
       set({ error: formatIpcError(err), loading: false });

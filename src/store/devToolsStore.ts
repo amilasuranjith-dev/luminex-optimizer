@@ -267,8 +267,10 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         const { invoke } = await import("@tauri-apps/api/core");
         const report = await invoke<PathDoctorReport>("diagnose_path");
         set({ pathReport: report, loadingPath: false });
-      } else {
+      } else if (import.meta.env.DEV) {
         set({ pathReport: MOCK_PATH_REPORT, loadingPath: false });
+      } else {
+        set({ loadingPath: false });
       }
     } catch (err) {
       set({
@@ -293,12 +295,15 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         });
         await get().diagnosePath();
         return true;
-      } else {
+      } else if (import.meta.env.DEV) {
         set({
           applyingPath: false,
           pathSuccessMessage: "Simulated cleaned User PATH applied with backup.",
         });
         return true;
+      } else {
+        set({ applyingPath: false });
+        return false;
       }
     } catch (err) {
       set({
@@ -321,12 +326,15 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         });
         await get().diagnosePath();
         return true;
-      } else {
+      } else if (import.meta.env.DEV) {
         set({
           applyingPath: false,
           pathSuccessMessage: "Simulated rollback to previous User PATH state.",
         });
         return true;
+      } else {
+        set({ applyingPath: false });
+        return false;
       }
     } catch (err) {
       set({
@@ -351,8 +359,10 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         const { invoke } = await import("@tauri-apps/api/core");
         const list = await invoke<HostsProfile[]>("get_hosts_profiles");
         set({ hostsProfiles: list, loadingHosts: false });
-      } else {
+      } else if (import.meta.env.DEV) {
         set({ hostsProfiles: MOCK_HOSTS_PROFILES, loadingHosts: false });
+      } else {
+        set({ loadingHosts: false });
       }
     } catch (err) {
       set({
@@ -457,8 +467,10 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         const { invoke } = await import("@tauri-apps/api/core");
         const status = await invoke<BuildThrottleStatus>("get_build_throttle_status");
         set({ throttleStatus: status, loadingThrottle: false });
-      } else {
+      } else if (import.meta.env.DEV) {
         set({ throttleStatus: MOCK_THROTTLE, loadingThrottle: false });
+      } else {
+        set({ loadingThrottle: false });
       }
     } catch {
       set({ loadingThrottle: false });

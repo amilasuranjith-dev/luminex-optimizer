@@ -788,9 +788,9 @@ mod tests {
 
     fn server() -> VpnServer {
         VpnServer {
-            id: "azure-pune".to_string(),
-            label: "Azure Pune".to_string(),
-            host: "20.207.197.107".to_string(),
+            id: "test-vpn-1".to_string(),
+            label: "Test VPN 1".to_string(),
+            host: "203.0.113.10".to_string(),
             port: 22,
             ssh_user: "vpnuser".to_string(),
             monthly_cap_gb: 95.0,
@@ -828,11 +828,17 @@ mod tests {
     #[tokio::test]
     async fn module_lifecycle_and_quota_cache_use_the_memory_database() -> AppResult<()> {
         let db = Arc::new(AppDb::new_in_memory()?);
-        let mut server = db
-            .get_vpn_server("azure-pune")?
-            .ok_or_else(|| AppError::Internal("Azure seed row missing".to_string()))?;
-        server.ssh_user = "vpnuser".to_string();
-        db.upsert_vpn_server(server)?;
+        db.upsert_vpn_server(VpnServerRow {
+            id: "test-vpn-1".to_string(),
+            label: "Test VPN 1".to_string(),
+            host: "203.0.113.10".to_string(),
+            port: 22,
+            ssh_user: "vpnuser".to_string(),
+            monthly_cap_gb: 95.0,
+            last_used_gb: None,
+            last_checked_ms: None,
+            last_error: None,
+        })?;
 
         let probe = FakeSshProbe::new(output("2500000000\n", true, false));
         let module = DailyHubModule::with_ssh_probe(db.clone(), probe);
@@ -847,11 +853,11 @@ mod tests {
                 db: (*db).clone(),
             })
             .await?;
-        let probed = module.probe_vpn_server("azure-pune".to_string()).await?;
+        let probed = module.probe_vpn_server("test-vpn-1".to_string()).await?;
         assert_eq!(probed.last_used_gb, Some(2.5));
         assert!(probed.last_checked_ms.is_some());
         assert_eq!(
-            db.get_vpn_server("azure-pune")?
+            db.get_vpn_server("test-vpn-1")?
                 .and_then(|item| item.last_used_gb),
             Some(2.5)
         );
@@ -894,7 +900,7 @@ mod tests {
         assert!(module.probe_server(&invalid_user).is_err());
 
         let mut invalid_host = server();
-        invalid_host.host = "20.207.197.107;rm".to_string();
+        invalid_host.host = "203.0.113.10;rm".to_string();
         assert!(module.probe_server(&invalid_host).is_err());
 
         let mut invalid_port = server();

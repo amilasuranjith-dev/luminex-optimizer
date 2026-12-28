@@ -147,6 +147,7 @@ export const AiStudioView: React.FC = () => {
   const [model, setModel] = useState("");
   const [careerRoot, setCareerRoot] = useState("");
   const [projectsText, setProjectsText] = useState("");
+  const [configDirty, setConfigDirty] = useState(false);
   const [geminiKey, setGeminiKey] = useState("");
   const [tab, setTab] = useState<OutputTab>("linkedin");
   const [fileStem, setFileStem] = useState("");
@@ -159,13 +160,14 @@ export const AiStudioView: React.FC = () => {
   }, [settings.enable_ai_studio, loadStatus]);
 
   useEffect(() => {
-    if (status) {
+    // Preserve unsaved local folder/model edits when status refreshes (e.g., saving Gemini key) (A-28).
+    if (status && !configDirty) {
       setVault(status.config.learning_vault_path);
       setModel(status.config.gemini_model);
       setCareerRoot(status.config.career_hub_root);
       setProjectsText(status.config.projects.join("\n"));
     }
-  }, [status]);
+  }, [status, configDirty]);
 
   const projects = useMemo(
     () =>
@@ -195,7 +197,10 @@ export const AiStudioView: React.FC = () => {
       career_hub_root: careerRoot.trim(),
       projects,
     };
-    await saveConfig(config);
+    const ok = await saveConfig(config);
+    if (ok) {
+      setConfigDirty(false);
+    }
   };
 
   const handleSaveKey = async (): Promise<void> => {
@@ -276,7 +281,10 @@ export const AiStudioView: React.FC = () => {
             <span className="text-[11px] text-luminex-textMuted">Learning notes folder</span>
             <input
               value={vault}
-              onChange={(e) => setVault(e.target.value)}
+              onChange={(e) => {
+                setVault(e.target.value);
+                setConfigDirty(true);
+              }}
               className="w-full rounded-md bg-luminex-panelHover border border-emerald-500/20 px-2 py-1.5 text-xs text-luminex-text"
             />
           </label>
@@ -284,7 +292,10 @@ export const AiStudioView: React.FC = () => {
             <span className="text-[11px] text-luminex-textMuted">Daily notes folder</span>
             <input
               value={careerRoot}
-              onChange={(e) => setCareerRoot(e.target.value)}
+              onChange={(e) => {
+                setCareerRoot(e.target.value);
+                setConfigDirty(true);
+              }}
               className="w-full rounded-md bg-luminex-panelHover border border-emerald-500/20 px-2 py-1.5 text-xs text-luminex-text"
             />
           </label>
@@ -293,7 +304,10 @@ export const AiStudioView: React.FC = () => {
             <input
               value={model}
               placeholder="gemini-3.6-flash"
-              onChange={(e) => setModel(e.target.value)}
+              onChange={(e) => {
+                setModel(e.target.value);
+                setConfigDirty(true);
+              }}
               className="w-full rounded-md bg-luminex-panelHover border border-emerald-500/20 px-2 py-1.5 text-xs text-luminex-text"
             />
           </label>
@@ -302,7 +316,10 @@ export const AiStudioView: React.FC = () => {
             <textarea
               rows={4}
               value={projectsText}
-              onChange={(e) => setProjectsText(e.target.value)}
+              onChange={(e) => {
+                setProjectsText(e.target.value);
+                setConfigDirty(true);
+              }}
               className="w-full rounded-md bg-luminex-panelHover border border-emerald-500/20 px-2 py-1.5 text-xs text-luminex-text font-mono"
             />
           </label>

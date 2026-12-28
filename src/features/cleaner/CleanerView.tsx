@@ -190,7 +190,7 @@ export const CleanerView: React.FC = () => {
               <table className="w-full text-left text-xs text-gray-300">
                 <thead className="bg-gray-950 text-gray-400 uppercase tracking-wider font-mono text-[10px] sticky top-0">
                   <tr>
-                    <th className="py-2.5 px-3">Time</th>
+                    <th className="py-2.5 px-3">Date &amp; Time</th>
                     <th className="py-2.5 px-3">Action</th>
                     <th className="py-2.5 px-3">File type</th>
                     <th className="py-2.5 px-3">Location</th>
@@ -201,8 +201,8 @@ export const CleanerView: React.FC = () => {
                 <tbody className="divide-y divide-gray-800 font-mono">
                   {auditHistory.map((entry) => (
                     <tr key={entry.id} className="hover:bg-gray-850/50">
-                      <td className="py-2 px-3 text-gray-400">
-                        {new Date(entry.timestamp_ms).toLocaleTimeString()}
+                      <td className="py-2 px-3 text-gray-400 whitespace-nowrap">
+                        {new Date(entry.timestamp_ms).toLocaleString()}
                       </td>
                       <td className="py-2 px-3">
                         <span
