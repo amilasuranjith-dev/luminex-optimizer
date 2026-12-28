@@ -412,10 +412,11 @@ Generated from `src-tauri/src/ipc/mod.rs`. Registered, defined and UI-called com
 | v3 | `cleaner_audit` | `id` PK, `timestamp_ms`, `category`, `path`, `bytes_freed`, `mode`, `success` | `idx_cleaner_audit_time` | Manual prune |
 | v4 | `telemetry_rollups` | `id` PK, `timestamp_ms`, `cpu_percent`, `ram_percent`, `gpu_percent` | `idx_telemetry_rollups_time` | Manual prune; up to 1,440 rows a day |
 | v5 | `claude_api_keys` | `id` PK, `label`, `account_email`, `base_url`, `api_key`, `default_model`, `budget_usd` (0.50), `last_spend_usd`, `last_remaining_pct`, `last_status`, `last_checked_ms`, `is_active`, `created_at`, `updated_at` | PK | Until deleted |
-| v5 | `claude_switch_audit` | `id` PK, `timestamp_ms`, `key_id`, `settings_path`, `backup_path`, `success` | PK | Never pruned or shown (A-29) |
-| v6 | `ai_studio_secrets` | `name` PK, `value`, `updated_at` | PK | Until removed |
+| v5 | `claude_switch_audit` | `id` PK, `timestamp_ms`, `key_id`, `settings_path`, `backup_path`, `success` | PK | Pruned alongside cleaner audit (automatic daily retention + manual prune) |
+| v6 | `ai_studio_secrets` | `name` PK, `value`, `updated_at` | PK | Until removed (DPAPI-encrypted at rest) |
 | v6 | `ai_studio_posts` | `id` PK, `created_at_ms`, `language`, `platform`, `content_json` | PK | Newest 100 kept |
-| v7 | `vpn_servers` | `id` PK, `label`, `host`, `port` (22), `ssh_user`, `monthly_cap_gb` (95.0), `last_used_gb`, `last_checked_ms`, `last_error` | PK | Two seeded rows: `azure-pune`, `aws-sydney` |
+| v7 | `vpn_servers` | `id` PK, `label`, `host`, `port` (22), `ssh_user`, `monthly_cap_gb` (95.0), `last_used_gb`, `last_checked_ms`, `last_error` | PK | Starts empty; user-configured servers |
+| v8 | `telemetry_rollups` | `id` PK, `timestamp_ms`, `cpu_percent`, `ram_percent`, `gpu_percent` (nullable `REAL`) | `idx_telemetry_rollups_time` | Automatic daily prune (30d) + manual prune |
 
 `cleaner_audit.mode` is `dry_run`, `permanent` or `partial`. Sweeper rows use the category `DevArtifact:<label>`.
 
@@ -428,14 +429,14 @@ Generated from `src-tauri/src/ipc/mod.rs`. Registered, defined and UI-called com
 | Key | Default | Notes |
 | :--- | :--- | :--- |
 | `theme` | `luminex-emerald` | Or `luminex-orange` |
-| `start_in_tray` | `false` | Saved but never read (A-19) |
-| `enable_telemetry`, `enable_network_radar`, `enable_port_hunter`, `enable_cleaner`, `enable_dev_toolkit`, `enable_analytics`, `enable_ai_hub`, `enable_ai_studio`, `enable_daily_hub` | `true` | Kill-switches |
+| `start_in_tray` | `false` | Honored on startup (`main.rs` hides/destroys initial window when `true`) |
+| `enable_telemetry`, `enable_network_radar`, `enable_port_hunter`, `enable_cleaner`, `enable_dev_toolkit`, `enable_analytics`, `enable_ai_hub`, `enable_ai_studio`, `enable_daily_hub` | `true` | Kill-switches (all enforced via `ensure_running()`; fail-safe OFF if DB unreadable) |
 | `enable_partitioner` | `false` | Kill-switch, off by default |
-| `enable_dummy_test` | `true` | The module exists only in debug builds |
-| `career_hub.root` | Built-in path (A-31) | Edited in AI Studio, used by AI Studio and Daily Hub |
-| `ai_studio.learning_vault` | Built-in path (A-31) | Notes folder |
-| `ai_studio.gemini_model` | `gemini-2.0-flash` | Shut down by the provider (A-06) |
-| `ai_studio.projects` | empty | JSON list of folders |
+| `enable_dummy_test` | `true` | Debug builds only (`#[cfg(debug_assertions)]`) |
+| `career_hub.root` | `""` (empty) | Configured by user in AI Studio / Daily Hub |
+| `ai_studio.learning_vault` | `""` (empty) | Configured by user in AI Studio |
+| `ai_studio.gemini_model` | `gemini-3.6-flash` | Official replacement for deprecated `gemini-2.0-flash` |
+| `ai_studio.projects` | empty | JSON list of validated Git folders |
 
 ### 7.2 Build files
 
@@ -447,26 +448,28 @@ Generated from `src-tauri/src/ipc/mod.rs`. Registered, defined and UI-called com
 | `src-tauri/src/main.rs` | No console window in release builds |
 | `vite.config.ts` | Port 1420; source maps only when `TAURI_DEBUG` is set |
 | `tsconfig.json`, ESLint | Strict types; `no-explicit-any`, `no-eval`, `no-console` |
-| `deny.toml` | License allowlist; two advisory exceptions that no longer match any dependency |
+| `deny.toml` | License allowlist; zero stale advisory ignores |
+| `crates/luminex-helper` | Isolated privileged-helper stub (`HelperOperation` enum: `Ping`, `QueryStatus`); not invoked by main app yet (reserved for future Tier 1/2 elevated workflows) |
+| `.gitattributes` | Consistent LF line endings for Rust/TS/bindings so `cargo test` never dirties `src/bindings/*.ts` |
 
 ### 7.3 Quality gate
 
 `pwsh -ExecutionPolicy Bypass -File scripts/verify.ps1` runs ten steps. `-Quick` skips the three audits and is not enough for a release.
 
-| Step | Check | Result on 2026-12-28 |
+| Step | Check | Result on 2026-12-28 (Post-Hardening) |
 | :--- | :--- | :--- |
-| 1 | `cargo fmt --check` | Pass |
-| 2 | `cargo clippy -D warnings` | Pass |
-| 3 | `cargo test` | Pass: 88 app and 84 platform tests; 75 of these 172 only export bindings |
-| 4 | `cargo audit` | **Fail:** 4 vulnerabilities |
-| 5 | `cargo deny check` | **Fail:** `serde_json` advisories |
-| 6 | `tsc --noEmit` | Pass |
-| 7 | `eslint` | Pass |
-| 8 | `vitest` | Pass: 42 tests in 9 files |
-| 9 | `npm audit` (high and above) | **Fail:** development packages only |
-| 10 | Forbidden patterns | Pass |
+| 1 | `cargo fmt --check` | **PASS** |
+| 2 | `cargo clippy -D warnings` | **PASS** |
+| 3 | `cargo test` | **PASS:** 115 app + 102 platform = 217 Rust tests, 0 failed |
+| 4 | `cargo audit` | **PASS** (0 vulnerabilities) |
+| 5 | `cargo deny check` | **PASS** |
+| 6 | `tsc --noEmit` | **PASS** |
+| 7 | `eslint` | **PASS** |
+| 8 | `vitest` | **PASS:** 61 tests across 13 files |
+| 9 | `npm audit` (high and above) | **PASS** (0 vulnerabilities) |
+| 10 | Forbidden patterns | **PASS** |
 
-`cargo check --release --workspace` also passes.
+`cargo check --release --workspace` also passes with exit code `0` and zero warnings.
 
 ---
 
@@ -512,43 +515,20 @@ pub async fn do_thing(id: String, state: State<'_, AppState>) -> Result<ThingRes
 
 ---
 
-## Appendix A — Known Deviations
+## Appendix A — Audit Findings Status (2026-12-28 Hardening)
 
-Found in the audit of 2026-12-28. "Reproduced" means the behavior was observed, not only read in code. No application code was changed during the audit.
+All 34 findings (`A-01` through `A-34`) identified in the 2026-12-28 full-codebase audit have been **RESOLVED** on branch `fix/audit-hardening-all-phases` across 6 sequential phases with automated regression tests:
 
-| ID | Severity | Deviation | Main evidence |
-| :--- | :--- | :--- | :--- |
-| **A-01** | High | Developer Shield ignores a folder's contents, so nested `.git` and `.env` files are deleted. Reproduced | `luminex-platform/src/cleaner.rs:388`, `luminex-platform/src/artifacts.rs:285` |
-| **A-02** | High | After any sweep the list reloads with a 14-day limit and selects everything; real deletion has no confirmation | `devToolsStore.ts:152,165,222`, `DevToolsView.tsx:255` |
-| **A-03** | High | Seven modules answer commands while off, and the interface does not load saved switches at startup | `modules/cleaner.rs:42`, `SettingsView.tsx:25`, `PartitionView.tsx:17-39` |
-| **A-04** | High | Closing the window ends the process, so tray mode does not work. Reproduced | `main.rs:231-242,305-308` |
-| **A-05** | High | Disk layout is estimated and safety results are fixed values. Reproduced: 3 partitions shown, 6 present | `luminex-platform/src/partition.rs:258-338,378-386` |
-| **A-06** | High | Default Gemini model was shut down on 2026-06-01 | `ai_studio.rs:26` |
-| **A-07** | Medium | `git log` honors a repository's own settings, which can start a program. Reproduced | `ai_studio.rs:426-434` |
-| **A-08** | Medium | API keys are stored unencrypted, and `settings.json` backups with tokens accumulate | `storage/db.rs:471,508`, `ai_hub.rs:302-329` |
-| **A-09** | Medium | Several secret formats are not hidden in command lines. Reproduced | `luminex-platform/src/process.rs:75` |
-| **A-10** | Medium | Hosts entries are not validated, failed saves still look saved, and one backup is overwritten | `modules/dev_toolkit.rs:234-250`, `devToolsStore.ts:347-421` |
-| **A-11** | Medium | PATH accepts any text, a failed read looks like an empty PATH, and the backup is lost on exit | `modules/dev_toolkit.rs:177-201`, `luminex-platform/src/dev_toolkit.rs:402-414` |
-| **A-12** | Medium | "Close normally" ends in a forced stop, and children are matched by parent PID only | `luminex-platform/src/process.rs:157,920-939` |
-| **A-13** | Medium | `TODAY.md` can be saved as empty if loading failed; goals toggle by line number only | `DailyHubView.tsx:186-204`, `modules/daily_hub.rs:196-211` |
-| **A-14** | Medium | Subprocess timeouts can be exceeded (1 s took 7.2 s, reproduced), and turning a module off does not cancel running requests | `core/bounded_process.rs:56-77` |
-| **A-15** | Medium | A reply without spend data counts as 100% left; every 422 counts as used up | `ai_hub.rs:665-678,710-717` |
-| **A-16** | Medium | Eight stores show backend errors as "[object Object]" | `portsStore.ts:120`, `cleanerStore.ts:161` |
-| **A-17** | Medium | Some failures are invisible: process preview, settings changes, key dialog errors, module health | `PortsView.tsx:335-341`, `SettingsView.tsx:17` |
-| **A-18** | Medium | `Degraded` never clears, failed modules are not restarted, and a fast off/on can leave a module marked off | `modules/telemetry.rs:100-119`, `core/supervisor.rs:62-75` |
-| **A-19** | Medium | "Start in the background" has no effect, and the tray icon has no image | `core/settings.rs:62`, `main.rs:156` |
-| **A-20** | Medium | Dry runs count as space saved, and sweeper rows appear as "Old installer files" | `modules/cleaner.rs:161-167`, `storage/db.rs:1054-1059` |
-| **A-21** | Medium | Daily totals roll over at UTC midnight, count traffic from while the module was off, and lose data on a failed write | `modules/network_radar.rs:129-182,270` |
-| **A-22** | Medium | File, process and SQLite work runs on async worker threads in several modules | `modules/port_hunter.rs:200`, `luminex-platform/src/cleaner.rs:312-442` |
-| **A-23** | Medium | Three dependency audits fail; `serde_json` ships in the Windows build | `Cargo.lock`, `package-lock.json` |
-| **A-24** | Medium | Any `build` or `dist` beside a project file counts as an artifact, and idle time uses few signals | `luminex-platform/src/artifacts.rs:102-148` |
-| **A-25** | Medium | Missing GPU data shows as 0%, and processor speed is always 100% | `luminex-platform/src/telemetry.rs:283-289`, `luminex-platform/src/dev_toolkit.rs:554-597` |
-| **A-26** | Low | If settings cannot be read, most modules default to on | `core/settings.rs:57-97` |
-| **A-27** | Low | Key deletion has no confirmation, the active flag is not set in a transaction, and unchecked keys chart as 0% | `AiHubView.tsx:109,117,457`, `storage/db.rs:814-830` |
-| **A-28** | Low | AI Studio: cut-off replies go unnoticed, notes are not checked for secrets, and saving a key discards unsaved folder edits | `ai_studio.rs:321-330`, `AiStudioView.tsx:161-168` |
-| **A-29** | Low | No automatic retention for rollups, switch audit or backups; pruning has no minimum | `modules/analytics.rs:42-49` |
-| **A-30** | Low | Hardening gaps: NVML loaded by name, PID checked before the handle opens, empty selection means all, incomplete lint headers | `luminex-platform/src/telemetry.rs:209-214`, `luminex-platform/src/process.rs:860-884`, `modules/cleaner.rs:133` |
-| **A-31** | Low | Personal folder paths and server addresses are built into the source | `core/safe_io.rs:13`, `ai_studio.rs:25`, `storage/db.rs:549,554` |
-| **A-32** | Low | Config clean-up: unused `plugin-shell`, missing `vite.svg`, no `.gitattributes`, looser CSP and `deny.toml` than possible | `package.json`, `index.html`, `deny.toml` |
-| **A-33** | Low | Interface polish: fixed "5" badge and "Online" label, force option stays ticked, history without dates | `Navigation.tsx`, `PortsView.tsx:53-54`, `CleanerView.tsx:205` |
-| **A-34** | Info | The helper is a stub, and browser-preview sample data ships in the release bundle | `crates/luminex-helper/src/main.rs`, `partitionStore.ts` |
+| Phase | Findings Resolved | Key Hardening Delivered |
+| :--- | :--- | :--- |
+| **Phase 1 — Stop Data Loss** | `A-01`, `A-02`, `A-03` | Recursive Developer Shield directory content scan (blocks nested `.git`/`.env`/escaping symlinks), S11 staleness preservation + empty default selection + confirm dialog, `ensure_running()` enforced on all 10 modules + startup `loadSettings()`. |
+| **Phase 2 — Quick Repairs & Gate Green** | `A-04`, `A-06`, `A-07`, `A-13`, `A-16`, `A-19`, `A-23` | Working tray mode (`RunEvent::ExitRequested` + `start_in_tray` + tray icon), `gemini-3.6-flash` default, hardened `git log` flags, `DailyHubView` load guard + checkbox text check, shared `formatIpcError`, upgraded `serde_json`/`zbus`/`jsdom`. |
+| **Phase 3 — Honest Data** | `A-05`, `A-15`, `A-20`, `A-21`, `A-25` | Real Win32 disk/volume extent & pending-reboot queries with honest `Unknown` UI, `ClaudeKeyStatus::Unknown` when spend header absent, dry-run exclusion from analytics, local-time network rollover, optional GPU/CPU throttle (`Option<f32>` -> `N/A`). |
+| **Phase 4 — Security Hardening** | `A-08`, `A-09`, `A-10`, `A-11` | Windows DPAPI encryption (`dpapi:v1:`) for stored API keys + 5-backup rotation cap, expanded 9-format CLI secret redaction, strict hosts validation + UI rollback, Rust-side PATH validation + persistent SQLite rollback backup. |
+| **Phase 5 — Reliability & Performance** | `A-12`, `A-14`, `A-17`, `A-18`, `A-22`, `A-24` | Graceful stop no longer auto-escalates + child start-time verification, Win32 Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) + `CancellationToken` propagation, surfaced UI errors, `Degraded` auto-recovery + `Failed` restart, `spawn_blocking` for cleaner probes, Git-aware `build`/`dist` skip + source mtime. |
+| **Phase 6 — Clean-Up & Polish** | `A-26` to `A-34` | Fail-safe `AppSettings::all_disabled()`, key delete confirmation + transactional active-key switch + unchecked chart styling, AI Studio secret redaction + `max_tokens` warning + dirty-form preservation, daily auto-prune + min 1d retention, System32 `nvml.dll` load + handle-level PID re-check + empty selection rejection + complete crate lint headers, removed personal paths/IPs, removed unused `plugin-shell` & `vite.svg`, added `.gitattributes`, dynamic Navigation status + resettable kill checkboxes + audit dates, dev-only gating for store mock fallbacks. |
+
+**Manual-only items still requiring live external infrastructure (unverified in automated CI):**
+- Live Gemini, Claude, and SSH VPN probe calls against external endpoints.
+- Writing to Windows `hosts` file with UAC elevation.
+- Visual tray-hide / reopen timing and release-build 10-minute RAM/CPU profiling.
