@@ -71,58 +71,222 @@ pub struct KillExecutionResult {
     pub message: String,
 }
 
-/// Redacts sensitive arguments (passwords, tokens, keys) from a command-line string.
-pub fn redact_command_line(cmd: &str) -> String {
-    let sensitive_keys = [
-        "--password",
-        "--token",
-        "--secret",
-        "--api-key",
-        "--apikey",
-        "--auth",
-        "-p",
-    ];
+const SENSITIVE_FLAGS: &[&str] = &[
+    "--auth-token",
+    "--token",
+    "--api-key",
+    "--apikey",
+    "--secret",
+    "--password",
+    "--passwd",
+    "--pass",
+    "--access-token",
+    "--refresh-token",
+    "--private-key",
+    "--auth",
+    "-p",
+];
 
+const SENSITIVE_KEY_FRAGMENTS: &[&str] = &[
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "API_KEY",
+    "APIKEY",
+    "AUTH",
+    "CREDENTIAL",
+    "PRIVATE_KEY",
+];
+
+const WELL_KNOWN_SECRET_PREFIXES: &[&str] = &["sk-", "AIza", "ghp_", "gho_", "xoxb-", "AKIA"];
+
+fn split_wrapping_quotes(token: &str) -> (&str, &str, &str) {
+    let bytes = token.as_bytes();
+    let starts_quote = matches!(bytes.first(), Some(&b'"') | Some(&b'\''));
+    let ends_quote = matches!(bytes.last(), Some(&b'"') | Some(&b'\''));
+    let start = if starts_quote { 1usize } else { 0usize };
+    let end = if ends_quote {
+        token.len().saturating_sub(1)
+    } else {
+        token.len()
+    };
+    if start > end {
+        return ("", token, "");
+    }
+    (
+        token.get(..start).unwrap_or(""),
+        token.get(start..end).unwrap_or(token),
+        token.get(end..).unwrap_or(""),
+    )
+}
+
+fn mask_token(token: &str) -> String {
+    let (prefix, _, suffix) = split_wrapping_quotes(token);
+    format!("{}[REDACTED]{}", prefix, suffix)
+}
+
+fn is_sensitive_flag(core_lower: &str) -> bool {
+    SENSITIVE_FLAGS.contains(&core_lower)
+}
+
+fn is_sensitive_key(key: &str) -> bool {
+    let lower = key.to_lowercase();
+    if is_sensitive_flag(&lower) {
+        return true;
+    }
+    if key.starts_with('-') {
+        return [
+            "-token",
+            "-secret",
+            "-password",
+            "-passwd",
+            "-api-key",
+            "-apikey",
+            "-auth-token",
+            "-access-token",
+            "-refresh-token",
+            "-private-key",
+        ]
+        .iter()
+        .any(|suffix| lower.ends_with(suffix));
+    }
+    let upper = key.to_uppercase();
+    SENSITIVE_KEY_FRAGMENTS
+        .iter()
+        .any(|fragment| upper.contains(fragment))
+}
+
+fn is_well_known_secret(core: &str) -> bool {
+    WELL_KNOWN_SECRET_PREFIXES
+        .iter()
+        .any(|prefix| core.starts_with(prefix))
+}
+
+fn redact_url_credentials(token: &str) -> String {
+    let Some(scheme_sep) = token.find("://") else {
+        return token.to_string();
+    };
+    let after_scheme = scheme_sep + 3;
+    let rest = token.get(after_scheme..).unwrap_or("");
+    let Some(at_pos) = rest.find('@') else {
+        return token.to_string();
+    };
+    let credentials = rest.get(..at_pos).unwrap_or("");
+    // Credentials cannot contain a path separator; an '@' later in a path is not userinfo.
+    if credentials.is_empty() || credentials.contains('/') {
+        return token.to_string();
+    }
+    let prefix = token.get(..after_scheme).unwrap_or("");
+    let suffix = rest.get(at_pos..).unwrap_or("");
+    format!("{}[REDACTED]{}", prefix, suffix)
+}
+
+fn redact_value(value: &str) -> String {
+    let url_redacted = redact_url_credentials(value);
+    if url_redacted != value {
+        return url_redacted;
+    }
+    let (prefix, core, suffix) = split_wrapping_quotes(value);
+    if is_well_known_secret(core) {
+        return format!("{}[REDACTED]{}", prefix, suffix);
+    }
+    value.to_string()
+}
+
+/// Redacts sensitive arguments (passwords, tokens, keys, URL credentials) from a command line.
+pub fn redact_command_line(cmd: &str) -> String {
     let parts: Vec<&str> = cmd.split_whitespace().collect();
     let mut sanitized = Vec::with_capacity(parts.len());
     let mut mask_next = false;
+    let mut expect_auth_value = false;
 
     for part in parts {
         if mask_next {
-            sanitized.push("[REDACTED]".to_string());
+            sanitized.push(mask_token(part));
             mask_next = false;
             continue;
         }
 
-        let part_lower = part.to_lowercase();
-        let mut handled = false;
+        let (prefix, core, suffix) = split_wrapping_quotes(part);
+        let core_lower = core.to_lowercase();
 
-        // Check key=value format
-        if let Some((k, _)) = part.split_once('=') {
-            let k_lower = k.to_lowercase();
-            for &key in &sensitive_keys {
-                if k_lower == key || k_lower.ends_with(key) {
-                    sanitized.push(format!("{}=[REDACTED]", k));
-                    handled = true;
-                    break;
-                }
+        if expect_auth_value {
+            expect_auth_value = false;
+            if core_lower == "bearer" || core_lower == "basic" {
+                sanitized.push(part.to_string());
+                mask_next = true;
+            } else {
+                sanitized.push(mask_token(part));
             }
+            continue;
         }
 
-        if !handled {
-            for &key in &sensitive_keys {
-                if part_lower == key {
-                    sanitized.push(part.to_string());
-                    mask_next = true;
-                    handled = true;
-                    break;
-                }
-            }
-        }
-
-        if !handled {
+        // Standalone `Bearer <tok>` / `Basic <tok>`.
+        if core_lower == "bearer" || core_lower == "basic" {
             sanitized.push(part.to_string());
+            mask_next = true;
+            continue;
         }
+
+        // `Authorization:` / `Authorization: Bearer` / `Authorization: Basic` / inline value.
+        if core_lower == "authorization" || core_lower == "authorization:" {
+            sanitized.push(part.to_string());
+            expect_auth_value = true;
+            continue;
+        }
+        if core_lower.starts_with("authorization:") {
+            let after_colon = core.get("authorization:".len()..).unwrap_or("");
+            if after_colon.is_empty() {
+                sanitized.push(part.to_string());
+                expect_auth_value = true;
+            } else if after_colon.eq_ignore_ascii_case("bearer")
+                || after_colon.eq_ignore_ascii_case("basic")
+            {
+                sanitized.push(part.to_string());
+                mask_next = true;
+            } else {
+                sanitized.push(format!("{}authorization:[REDACTED]{}", prefix, suffix));
+            }
+            continue;
+        }
+
+        // `key=value` style flags and environment variables.
+        if let Some((key, value)) = core.split_once('=') {
+            if is_sensitive_key(key) {
+                sanitized.push(format!("{}{}=[REDACTED]{}", prefix, key, suffix));
+            } else {
+                let redacted = redact_value(value);
+                if redacted != value {
+                    sanitized.push(format!("{}{}={}{}", prefix, key, redacted, suffix));
+                } else {
+                    sanitized.push(part.to_string());
+                }
+            }
+            continue;
+        }
+
+        // Flag followed by a space-separated value.
+        if core.starts_with('-') && is_sensitive_key(&core_lower) {
+            sanitized.push(part.to_string());
+            mask_next = true;
+            continue;
+        }
+
+        // URL embedded credentials (`scheme://user:pass@host`).
+        let url_redacted = redact_url_credentials(part);
+        if url_redacted != part {
+            sanitized.push(url_redacted);
+            continue;
+        }
+
+        // Well-known API key prefixes (`sk-...`, `AIza...`, `ghp_...`, ...).
+        if is_well_known_secret(core) {
+            sanitized.push(mask_token(part));
+            continue;
+        }
+
+        sanitized.push(part.to_string());
     }
 
     sanitized.join(" ")
@@ -1173,7 +1337,79 @@ mod tests {
 
         let cmd3 = "git clone https://user:pass@repo.git -p topSecret";
         let res3 = redact_command_line(cmd3);
-        assert_eq!(res3, "git clone https://user:pass@repo.git -p [REDACTED]");
+        assert_eq!(res3, "git clone https://[REDACTED]@repo.git -p [REDACTED]");
+    }
+
+    #[test]
+    fn test_redact_command_line_covers_all_secret_shapes() {
+        let command = concat!(
+            "tool --auth-token tok1 --token tok2 --api-key=key3 --apikey key4 ",
+            "--secret=tok5 --password pass6 --passwd=pass7 --pass pass8 ",
+            "--access-token=tok9 --refresh-token tok10 --private-key key11 -p tok12 ",
+            "--port 8080 --env prod --debug"
+        );
+        let redacted = redact_command_line(command);
+        for leaked in [
+            "tok1", "tok2", "key3", "key4", "tok5", "pass6", "pass7", "pass8", "tok9", "tok10",
+            "key11", "tok12",
+        ] {
+            assert!(!redacted.contains(leaked), "leaked {leaked}: {redacted}");
+        }
+        assert!(redacted.contains("--port 8080"));
+        assert!(redacted.contains("--env prod"));
+        assert!(redacted.contains("--debug"));
+        assert_eq!(redacted.matches("[REDACTED]").count(), 12);
+
+        let auth = redact_command_line(
+            "curl Authorization: Bearer bearer-token-abc Authorization: Basic basic-token-def",
+        );
+        assert!(!auth.contains("bearer-token-abc"));
+        assert!(!auth.contains("basic-token-def"));
+        assert!(auth.contains("Authorization: Bearer [REDACTED]"));
+        assert!(auth.contains("Authorization: Basic [REDACTED]"));
+
+        let bare_auth =
+            redact_command_line("client Bearer standalone-token Basic standalone-basic");
+        assert_eq!(bare_auth, "client Bearer [REDACTED] Basic [REDACTED]");
+
+        let urls = redact_command_line(
+            "psql postgres://user:pass@db.local:5432/app redis-cli redis://:hidden@cache.local",
+        );
+        assert!(!urls.contains("user:pass"));
+        assert!(!urls.contains("hidden"));
+        assert!(urls.contains("postgres://[REDACTED]@db.local:5432/app"));
+        assert!(urls.contains("redis://[REDACTED]@cache.local"));
+
+        let env = redact_command_line(
+            "API_TOKEN=envtok DB_PASSWORD=envpass MY_APIKEY=envkey AUTH_HEADER=envauth CREDENTIAL=envcred SSH_PRIVATE_KEY=envpk SAFE_SETTING=ok",
+        );
+        for leaked in ["envtok", "envpass", "envkey", "envauth", "envcred", "envpk"] {
+            assert!(!env.contains(leaked), "leaked {leaked}: {env}");
+        }
+        assert!(env.contains("SAFE_SETTING=ok"));
+
+        let prefixed = redact_command_line(
+            "tokens sk-proj-abc AIzaSyXYZ ghp_123 gho_456 xoxb-789 AKIAEXAMPLE",
+        );
+        for leaked in [
+            "sk-proj-abc",
+            "AIzaSyXYZ",
+            "ghp_123",
+            "gho_456",
+            "xoxb-789",
+            "AKIAEXAMPLE",
+        ] {
+            assert!(!prefixed.contains(leaked), "leaked {leaked}: {prefixed}");
+        }
+        assert_eq!(prefixed.matches("[REDACTED]").count(), 6);
+
+        let benign = redact_command_line(
+            "node server.js --port 8080 --output=dist --url=https://example.com/docs",
+        );
+        assert_eq!(
+            benign,
+            "node server.js --port 8080 --output=dist --url=https://example.com/docs"
+        );
     }
 
     #[test]

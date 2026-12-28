@@ -3,9 +3,9 @@ use crate::core::module::{LuminexModule, ModuleContext, ModuleHealth};
 use crate::storage::db::AppDb;
 use luminex_platform::{
     compute_cleaned_path, find_shadowed_binaries, parse_hosts_file, parse_path_string,
-    render_hosts_file, validate_dev_artifact, BuildThrottleStatus, CleanExecutionReport,
-    DevArtifactCandidate, DevToolkitProbe, HostsProfile, PathDoctorReport, PlatformError,
-    WindowsDevToolkitProbe,
+    render_hosts_file, validate_dev_artifact, validate_hosts_profiles, validate_path_value,
+    BuildThrottleStatus, CleanExecutionReport, DevArtifactCandidate, DevToolkitProbe, HostsProfile,
+    PathDoctorReport, PlatformError, WindowsDevToolkitProbe,
 };
 use parking_lot::Mutex as SyncMutex;
 use serde::{Deserialize, Serialize};
@@ -19,6 +19,7 @@ use ts_rs::TS;
 const ARTIFACT_PLAN_TTL_MS: u64 = 600_000;
 const MAX_ARTIFACT_ROOTS: usize = 8;
 const MAX_STALENESS_DAYS: u32 = 3650;
+const PATH_BACKUP_SETTING_KEY: &str = "dev_toolkit.path_backup";
 
 /// Preview returned to the UI. The UI refers to candidates only by `artifact_id`.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -172,7 +173,12 @@ impl DevToolkitModule {
         ];
         let shadowed = find_shadowed_binaries(&search_dirs, &target_binaries);
         let proposed_path = compute_cleaned_path(&entries);
-        let backup_available = !self.path_backups.lock().is_empty();
+        let persisted_backup = self
+            .db
+            .get_setting(PATH_BACKUP_SETTING_KEY)?
+            .map(|value| !value.is_empty())
+            .unwrap_or(false);
+        let backup_available = !self.path_backups.lock().is_empty() || persisted_backup;
 
         Ok(PathDoctorReport {
             entries,
@@ -187,6 +193,7 @@ impl DevToolkitModule {
 
     pub async fn apply_path_clean(&self, proposed_path: &str) -> AppResult<()> {
         self.ensure_running()?;
+        validate_path_value(proposed_path).map_err(|err| AppError::Validation(err.to_string()))?;
         let current = self
             .probe
             .read_user_path()
@@ -197,7 +204,8 @@ impl DevToolkitModule {
             .unwrap_or(Duration::ZERO)
             .as_millis() as u64;
 
-        // Store backup before mutation
+        // Persist the backup before mutation so rollback survives a restart.
+        self.db.set_setting(PATH_BACKUP_SETTING_KEY, &current)?;
         {
             let mut backups = self.path_backups.lock();
             backups.push((now_ms, current));
@@ -214,24 +222,39 @@ impl DevToolkitModule {
 
     pub async fn rollback_path(&self) -> AppResult<String> {
         self.ensure_running()?;
-        let previous = {
-            let mut backups = self.path_backups.lock();
-            backups.pop()
+        let from_memory = { self.path_backups.lock().pop() };
+        let (restored, was_in_memory) = match from_memory {
+            Some((_, value)) => (value, true),
+            None => {
+                let value = self
+                    .db
+                    .get_setting(PATH_BACKUP_SETTING_KEY)?
+                    .filter(|value| !value.is_empty())
+                    .ok_or_else(|| {
+                        AppError::Validation(
+                            "No previous PATH backup available to restore".to_string(),
+                        )
+                    })?;
+                (value, false)
+            }
         };
 
-        match previous {
-            Some((_, restored)) => {
-                self.probe
-                    .write_user_path(&restored)
-                    .await
-                    .map_err(AppError::Platform)?;
-                tracing::info!("Rollback successful: User PATH restored to previous state");
-                Ok(restored)
+        if let Err(err) = self.probe.write_user_path(&restored).await {
+            if was_in_memory {
+                let now_ms = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or(Duration::ZERO)
+                    .as_millis() as u64;
+                self.path_backups.lock().push((now_ms, restored));
             }
-            None => Err(AppError::Validation(
-                "No previous PATH backup available to restore".to_string(),
-            )),
+            return Err(AppError::Platform(err));
         }
+
+        if let Err(err) = self.db.set_setting(PATH_BACKUP_SETTING_KEY, "") {
+            tracing::warn!("Failed to clear persisted PATH backup: {}", err);
+        }
+        tracing::info!("Rollback successful: User PATH restored to previous state");
+        Ok(restored)
     }
 
     pub async fn get_hosts_profiles(&self) -> AppResult<Vec<HostsProfile>> {
@@ -247,6 +270,7 @@ impl DevToolkitModule {
 
     pub async fn save_hosts_profiles(&self, profiles: Vec<HostsProfile>) -> AppResult<()> {
         self.ensure_running()?;
+        validate_hosts_profiles(&profiles).map_err(|err| AppError::Validation(err.to_string()))?;
         let current_content = self
             .probe
             .read_hosts_file()
@@ -485,7 +509,7 @@ impl LuminexModule for DevToolkitModule {
         let mut h = self.health.lock().await;
         *h = ModuleHealth::Disabled;
         self.path_backups.lock().clear();
-        tracing::info!("DevToolkitModule stopped, backups flushed");
+        tracing::info!("DevToolkitModule stopped; persisted backups retained");
         Ok(())
     }
 }
@@ -565,6 +589,105 @@ mod tests {
             assert!(first.enabled);
         }
 
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_dev_toolkit_rejects_invalid_hosts_profiles() -> AppResult<()> {
+        let probe = Arc::new(FakeDevToolkitProbe::new());
+        let module = DevToolkitModule::with_probe(probe.clone(), Arc::new(AppDb::new_in_memory()?));
+        start_module(&module).await?;
+
+        let before = probe.read_hosts_file().await.map_err(AppError::Platform)?;
+        let bad_profiles = vec![HostsProfile {
+            name: "Injected".to_string(),
+            enabled: true,
+            rules: vec![luminex_platform::HostsRule {
+                ip: "127.0.0.1".to_string(),
+                hostname: "good.local\n127.0.0.1 evil.local".to_string(),
+                enabled: true,
+            }],
+        }];
+        assert!(matches!(
+            module.save_hosts_profiles(bad_profiles).await,
+            Err(AppError::Validation(_))
+        ));
+        let bad_ip = vec![HostsProfile {
+            name: "BadIp".to_string(),
+            enabled: true,
+            rules: vec![luminex_platform::HostsRule {
+                ip: "not-an-ip".to_string(),
+                hostname: "api.local".to_string(),
+                enabled: true,
+            }],
+        }];
+        assert!(matches!(
+            module.save_hosts_profiles(bad_ip).await,
+            Err(AppError::Validation(_))
+        ));
+        let after = probe.read_hosts_file().await.map_err(AppError::Platform)?;
+        assert_eq!(before, after);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_dev_toolkit_rejects_invalid_path_text() -> AppResult<()> {
+        let probe = Arc::new(FakeDevToolkitProbe::new());
+        let module = DevToolkitModule::with_probe(probe.clone(), Arc::new(AppDb::new_in_memory()?));
+        start_module(&module).await?;
+
+        let before = probe.read_user_path().await.map_err(AppError::Platform)?;
+        for invalid in [
+            "",
+            "C:\\Windows\nC:\\Evil",
+            "C:\\Windows\r\nC:\\Evil",
+            "C:\\Windows\x00;C:\\Evil",
+            "C:\\Windows;C:\\bad\"quote",
+            "relative\\path;C:\\Windows",
+            "C:\\Windows;%UNCLOSED",
+        ] {
+            assert!(
+                matches!(
+                    module.apply_path_clean(invalid).await,
+                    Err(AppError::Validation(_))
+                ),
+                "expected validation rejection for {:?}",
+                invalid
+            );
+        }
+        let after = probe.read_user_path().await.map_err(AppError::Platform)?;
+        assert_eq!(before, after);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_dev_toolkit_rollback_survives_fresh_module() -> AppResult<()> {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("luminex_dev_toolkit_{}", nanos));
+        std::fs::create_dir_all(&dir)?;
+        let db = Arc::new(AppDb::new(dir.join("test.db"))?);
+        let probe = Arc::new(FakeDevToolkitProbe::new());
+
+        let first = DevToolkitModule::with_probe(probe.clone(), db.clone());
+        start_module(&first).await?;
+        let report = first.diagnose_path().await?;
+        let initial_raw = probe.read_user_path().await.map_err(AppError::Platform)?;
+        first.apply_path_clean(&report.proposed_path).await?;
+        first.stop().await?;
+
+        let second = DevToolkitModule::with_probe(probe.clone(), db);
+        start_module(&second).await?;
+        let report_after_restart = second.diagnose_path().await?;
+        assert!(report_after_restart.backup_available);
+        let restored = second.rollback_path().await?;
+        assert_eq!(restored, initial_raw);
+        let no_more_backup = second.diagnose_path().await?;
+        assert!(!no_more_backup.backup_available);
+
+        let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
 

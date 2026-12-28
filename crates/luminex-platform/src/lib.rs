@@ -12,6 +12,7 @@ pub mod dev_toolkit;
 pub mod network;
 pub mod partition;
 pub mod process;
+pub mod secrets;
 pub mod telemetry;
 pub use analytics::{
     calculate_tunnel_overhead_ratio, format_cleaner_trends_csv, format_export_json,
@@ -32,8 +33,9 @@ pub use cleaner::{
 pub use dev_toolkit::FakeDevToolkitProbe;
 pub use dev_toolkit::{
     compute_cleaned_path, expand_env_vars, find_shadowed_binaries, parse_hosts_file,
-    parse_path_string, render_hosts_file, BuildThrottleStatus, DevToolkitProbe, HostsProfile,
-    HostsRule, PathDoctorReport, PathEntry, ShadowedBinary, WindowsDevToolkitProbe,
+    parse_path_string, render_hosts_file, validate_hosts_profiles, validate_hosts_rule,
+    validate_path_value, BuildThrottleStatus, DevToolkitProbe, HostsProfile, HostsRule,
+    PathDoctorReport, PathEntry, ShadowedBinary, WindowsDevToolkitProbe,
 };
 #[cfg(any(test, feature = "test-fakes"))]
 pub use network::FakeNetworkProbe;
@@ -50,9 +52,10 @@ pub use partition::{
 #[cfg(any(test, feature = "test-fakes"))]
 pub use process::FakeProcessProbe;
 pub use process::{
-    check_protected_process, KillExecutionResult, KillPreviewResponse, ProcessDetails,
-    ProcessProbe, SocketEntry, SocketProtocol, WindowsProcessProbe,
+    check_protected_process, redact_command_line, KillExecutionResult, KillPreviewResponse,
+    ProcessDetails, ProcessProbe, SocketEntry, SocketProtocol, WindowsProcessProbe,
 };
+pub use secrets::{protect_secret, unprotect_secret};
 #[cfg(any(test, feature = "test-fakes"))]
 pub use telemetry::FakeTelemetryProbe;
 pub use telemetry::{
@@ -82,6 +85,8 @@ pub enum PlatformError {
     PartialDeletion(String),
     #[error("Operation timed out: {0}")]
     Timeout(String),
+    #[error("Invalid input: {0}")]
+    InvalidInput(String),
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
 }

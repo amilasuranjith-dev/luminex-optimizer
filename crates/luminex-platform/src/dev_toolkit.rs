@@ -330,6 +330,159 @@ pub fn render_hosts_file(unmanaged_base: &str, profiles: &[HostsProfile]) -> Str
     out
 }
 
+fn is_valid_hosts_hostname(hostname: &str) -> bool {
+    if hostname.is_empty() || hostname.len() > 253 {
+        return false;
+    }
+    if hostname
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || c == '#' || c == '/')
+    {
+        return false;
+    }
+    if hostname.starts_with('.') || hostname.ends_with('.') {
+        return false;
+    }
+    hostname.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    })
+}
+
+/// Validates a single hosts-file rule before it can be rendered or written.
+pub fn validate_hosts_rule(rule: &HostsRule) -> PlatformResult<()> {
+    if rule.ip.is_empty()
+        || rule.ip.trim() != rule.ip
+        || rule.ip.parse::<std::net::IpAddr>().is_err()
+    {
+        return Err(PlatformError::InvalidInput(format!(
+            "Invalid hosts IP address: '{}'",
+            rule.ip.escape_default()
+        )));
+    }
+    if !is_valid_hosts_hostname(&rule.hostname) {
+        return Err(PlatformError::InvalidInput(format!(
+            "Invalid hosts hostname: '{}'",
+            rule.hostname.escape_default()
+        )));
+    }
+    Ok(())
+}
+
+/// Validates every profile and rule before the hosts file is rewritten.
+pub fn validate_hosts_profiles(profiles: &[HostsProfile]) -> PlatformResult<()> {
+    for profile in profiles {
+        if profile.name.is_empty()
+            || profile.name.len() > 128
+            || profile.name.trim() != profile.name
+            || profile.name.chars().any(char::is_control)
+        {
+            return Err(PlatformError::InvalidInput(format!(
+                "Invalid hosts profile name: '{}'",
+                profile.name.escape_default()
+            )));
+        }
+        for rule in &profile.rules {
+            validate_hosts_rule(rule)?;
+        }
+    }
+    Ok(())
+}
+
+/// Validates a complete Windows User PATH string before it is written to the registry.
+pub fn validate_path_value(value: &str) -> PlatformResult<()> {
+    if value.trim().is_empty() {
+        return Err(PlatformError::InvalidInput(
+            "PATH value must not be empty".to_string(),
+        ));
+    }
+    if value.len() > 32_767 {
+        return Err(PlatformError::InvalidInput(
+            "PATH value exceeds the Windows environment limit".to_string(),
+        ));
+    }
+    if value.chars().any(char::is_control) {
+        return Err(PlatformError::InvalidInput(
+            "PATH value contains control characters".to_string(),
+        ));
+    }
+    for (index, segment) in value.split(';').enumerate() {
+        if index >= 512 {
+            return Err(PlatformError::InvalidInput(
+                "PATH value has too many entries".to_string(),
+            ));
+        }
+        if segment.is_empty() || segment.trim() != segment {
+            return Err(PlatformError::InvalidInput(
+                "PATH contains an empty or whitespace-padded entry".to_string(),
+            ));
+        }
+        if segment.len() > 1024 {
+            return Err(PlatformError::InvalidInput(
+                "PATH entry is too long".to_string(),
+            ));
+        }
+        if segment
+            .chars()
+            .any(|c| matches!(c, '"' | '<' | '>' | '|' | '?' | '*'))
+        {
+            return Err(PlatformError::InvalidInput(
+                "PATH entry contains forbidden characters".to_string(),
+            ));
+        }
+        if !has_valid_percent_vars(segment) {
+            return Err(PlatformError::InvalidInput(format!(
+                "PATH entry has an invalid environment variable: '{}'",
+                segment.escape_default()
+            )));
+        }
+        let mut chars = segment.chars();
+        let has_drive = matches!(
+            (chars.next(), chars.next()),
+            (Some(drive), Some(':')) if drive.is_ascii_alphabetic()
+        );
+        let starts_unc = segment.starts_with("\\\\");
+        let starts_var = segment.starts_with('%');
+        if !has_drive && !starts_unc && !starts_var {
+            return Err(PlatformError::InvalidInput(format!(
+                "PATH entry is not an absolute Windows path: '{}'",
+                segment.escape_default()
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn has_valid_percent_vars(segment: &str) -> bool {
+    let mut chars = segment.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '%' {
+            continue;
+        }
+        let mut name = String::new();
+        let mut closed = false;
+        for inner in chars.by_ref() {
+            if inner == '%' {
+                closed = true;
+                break;
+            }
+            if !(inner.is_ascii_alphanumeric() || matches!(inner, '_' | '(' | ')')) {
+                return false;
+            }
+            name.push(inner);
+        }
+        if !closed || name.is_empty() {
+            return false;
+        }
+    }
+    true
+}
+
 // ---------------------------------------------------------------------------
 // Trait Definition for Dependency Injection
 // ---------------------------------------------------------------------------
@@ -360,6 +513,83 @@ pub trait DevToolkitProbe: Send + Sync {
 // ---------------------------------------------------------------------------
 // Real Windows Platform Implementation
 // ---------------------------------------------------------------------------
+
+const WIN32_SUCCESS: u32 = 0;
+const WIN32_FILE_NOT_FOUND: u32 = 2;
+
+/// Interprets the status of the registry size query for `HKCU\Environment\Path`.
+///
+/// A missing `Path` value is treated as an empty PATH; any other failure is surfaced as an error
+/// instead of silently pretending the user has no PATH.
+fn interpret_path_size_query(status_code: u32, data_len: u32) -> PlatformResult<u32> {
+    if status_code == WIN32_FILE_NOT_FOUND {
+        return Ok(0);
+    }
+    if status_code != WIN32_SUCCESS {
+        return Err(PlatformError::Win32 {
+            code: status_code,
+            message: "Failed to query HKCU\\Environment\\Path size".to_string(),
+        });
+    }
+    Ok(data_len)
+}
+
+/// Creates a non-clobbering backup of `hosts_path`.
+///
+/// The first backup is `<name>.luminex.bak`; later backups use unique timestamped names so the
+/// original backup is preserved.
+fn backup_hosts_file(hosts_path: &Path) -> PlatformResult<PathBuf> {
+    use std::io::Write;
+
+    let original = std::fs::read(hosts_path)?;
+    let file_name = hosts_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("hosts");
+    let parent = hosts_path.parent().unwrap_or_else(|| Path::new(""));
+    let primary = parent.join(format!("{}.luminex.bak", file_name));
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    for attempt in 0u32..100 {
+        let candidate = if attempt == 0 {
+            primary.clone()
+        } else {
+            parent.join(format!("{}.luminex.{}-{}.bak", file_name, now_ms, attempt))
+        };
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(mut file) => {
+                file.write_all(&original)?;
+                file.sync_all()?;
+                return Ok(candidate);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(PlatformError::InvalidInput(
+        "Could not allocate a unique hosts backup name".to_string(),
+    ))
+}
+
+/// Backs up an existing hosts file without clobbering earlier backups, then writes `content`.
+fn write_hosts_file_with_backup(
+    hosts_path: &Path,
+    content: &str,
+) -> PlatformResult<Option<PathBuf>> {
+    let backup = if hosts_path.exists() {
+        Some(backup_hosts_file(hosts_path)?)
+    } else {
+        None
+    };
+    std::fs::write(hosts_path, content)?;
+    Ok(backup)
+}
 
 pub struct WindowsDevToolkitProbe {
     sys: Mutex<sysinfo::System>,
@@ -436,7 +666,8 @@ impl DevToolkitProbe for WindowsDevToolkitProbe {
             let subkey = windows::core::w!("Environment");
             let mut hkey = HKEY::default();
 
-            // SAFETY: The registry handle is closed exactly once; buffers are sized by the preceding length query, and wide strings are NUL-terminated by construction.
+            // SAFETY: The registry handle is closed exactly once on every path; buffers are sized
+            // by the preceding length query, and wide strings are NUL-terminated by construction.
             unsafe {
                 let status =
                     RegOpenKeyExW(HKEY_CURRENT_USER, subkey, 0, KEY_QUERY_VALUE, &mut hkey);
@@ -451,8 +682,7 @@ impl DevToolkitProbe for WindowsDevToolkitProbe {
                 let mut val_type = REG_EXPAND_SZ;
                 let mut data_len = 0u32;
 
-                // Get buffer size
-                let _ = RegQueryValueExW(
+                let size_status = RegQueryValueExW(
                     hkey,
                     value_name,
                     None,
@@ -460,13 +690,20 @@ impl DevToolkitProbe for WindowsDevToolkitProbe {
                     None,
                     Some(&mut data_len),
                 );
+                let resolved_len = match interpret_path_size_query(size_status.0, data_len) {
+                    Ok(len) => len,
+                    Err(err) => {
+                        let _ = RegCloseKey(hkey);
+                        return Err(err);
+                    }
+                };
 
-                if data_len == 0 {
+                if resolved_len == 0 {
                     let _ = RegCloseKey(hkey);
                     return Ok(String::new());
                 }
 
-                let mut buffer = vec![0u16; (data_len as usize / 2) + 1];
+                let mut buffer = vec![0u16; (resolved_len as usize / 2) + 1];
                 let query_res = RegQueryValueExW(
                     hkey,
                     value_name,
@@ -590,14 +827,7 @@ impl DevToolkitProbe for WindowsDevToolkitProbe {
 
     async fn write_hosts_file(&self, content: &str) -> PlatformResult<()> {
         let hosts_path = PathBuf::from("C:\\Windows\\System32\\drivers\\etc\\hosts");
-        // Backup first before writing
-        if hosts_path.exists() {
-            let backup_path =
-                PathBuf::from("C:\\Windows\\System32\\drivers\\etc\\hosts.luminex.bak");
-            let _ = std::fs::copy(&hosts_path, &backup_path);
-        }
-        std::fs::write(&hosts_path, content)?;
-        Ok(())
+        write_hosts_file_with_backup(&hosts_path, content).map(|_| ())
     }
 
     async fn get_build_throttle_status(&self) -> PlatformResult<BuildThrottleStatus> {
@@ -826,5 +1056,134 @@ mod tests {
         // Fake returns whatever fixtures the test installed.
         let found = fake.scan_dev_artifacts(&[], 14, 0).await;
         assert!(matches!(found, Ok(ref v) if v.is_empty()));
+    }
+
+    #[test]
+    fn test_hosts_rules_validation_rejects_injection_and_bad_addresses() {
+        let valid = HostsRule {
+            ip: "127.0.0.1".to_string(),
+            hostname: "api.local-1.dev".to_string(),
+            enabled: true,
+        };
+        assert!(validate_hosts_rule(&valid).is_ok());
+        let valid_ipv6 = HostsRule {
+            ip: "::1".to_string(),
+            hostname: "localhost".to_string(),
+            enabled: true,
+        };
+        assert!(validate_hosts_rule(&valid_ipv6).is_ok());
+
+        let invalid_rules = [
+            HostsRule {
+                ip: "999.1.1.1".to_string(),
+                hostname: "api.local".to_string(),
+                enabled: true,
+            },
+            HostsRule {
+                ip: "127.0.0.1".to_string(),
+                hostname: "api.local\n127.0.0.1 hacked".to_string(),
+                enabled: true,
+            },
+            HostsRule {
+                ip: "127.0.0.1".to_string(),
+                hostname: "api local".to_string(),
+                enabled: true,
+            },
+            HostsRule {
+                ip: "127.0.0.1".to_string(),
+                hostname: "-bad.local".to_string(),
+                enabled: true,
+            },
+            HostsRule {
+                ip: "127.0.0.1".to_string(),
+                hostname: "bad.local#comment".to_string(),
+                enabled: true,
+            },
+            HostsRule {
+                ip: "127.0.0.1;evil".to_string(),
+                hostname: "api.local".to_string(),
+                enabled: true,
+            },
+        ];
+        for rule in invalid_rules {
+            assert!(
+                validate_hosts_rule(&rule).is_err(),
+                "expected rejection for {} {}",
+                rule.ip,
+                rule.hostname
+            );
+        }
+
+        let bad_profile = HostsProfile {
+            name: "bad\n# >>> luminex:Injected".to_string(),
+            enabled: true,
+            rules: vec![],
+        };
+        assert!(validate_hosts_profiles(&[bad_profile]).is_err());
+    }
+
+    #[test]
+    fn test_path_value_validation_rejects_control_and_injection() {
+        assert!(validate_path_value(
+            "C:\\Windows;C:\\Windows\\System32;%USERPROFILE%\\.cargo\\bin"
+        )
+        .is_ok());
+        assert!(validate_path_value("\\\\server\\share\\tools;C:\\Program Files\\nodejs").is_ok());
+
+        for invalid in [
+            "",
+            "   ",
+            "C:\\Windows\nC:\\Evil",
+            "C:\\Windows\r\nC:\\Evil",
+            "C:\\Windows\x00;C:\\Evil",
+            ";C:\\Windows",
+            "C:\\Windows;",
+            "C:\\Windows;C:\\bad\"quote",
+            "C:\\Windows;relative\\path",
+            "C:\\Windows;%UNCLOSED",
+            "C:\\Windows;\\%bad-var%\\bin",
+            "C:\\Windows;C:\\evil<pipe>",
+        ] {
+            assert!(
+                validate_path_value(invalid).is_err(),
+                "expected rejection for {:?}",
+                invalid
+            );
+        }
+    }
+
+    #[test]
+    fn test_hosts_backup_is_non_clobbering() -> PlatformResult<()> {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("luminex_hosts_backup_{}", nanos));
+        std::fs::create_dir_all(&dir)?;
+        let hosts = dir.join("hosts");
+        std::fs::write(&hosts, "original\n")?;
+
+        let first = write_hosts_file_with_backup(&hosts, "second\n")?;
+        let second = write_hosts_file_with_backup(&hosts, "third\n")?;
+        assert!(first.is_some());
+        assert!(second.is_some());
+        assert_ne!(first, second);
+
+        let primary = dir.join("hosts.luminex.bak");
+        assert_eq!(std::fs::read_to_string(&primary)?, "original\n");
+        let second_backup = second.unwrap_or_default();
+        assert_eq!(std::fs::read_to_string(&second_backup)?, "second\n");
+        assert_eq!(std::fs::read_to_string(&hosts)?, "third\n");
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn test_registry_size_query_errors_are_not_empty_path() {
+        assert_eq!(interpret_path_size_query(0, 42).ok(), Some(42));
+        assert_eq!(interpret_path_size_query(2, 0).ok(), Some(0));
+        assert_eq!(interpret_path_size_query(2, 999).ok(), Some(0));
+        assert!(interpret_path_size_query(5, 0).is_err());
+        assert!(interpret_path_size_query(87, 128).is_err());
     }
 }

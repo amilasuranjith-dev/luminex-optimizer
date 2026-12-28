@@ -363,7 +363,8 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
   },
 
   toggleProfileActive: async (profileName) => {
-    const list = get().hostsProfiles.map((p) =>
+    const previous = get().hostsProfiles;
+    const list = previous.map((p) =>
       p.name === profileName ? { ...p, enabled: !p.enabled } : p
     );
     set({ hostsProfiles: list });
@@ -373,13 +374,14 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         const { invoke } = await import("@tauri-apps/api/core");
         await invoke("save_hosts_profiles", { profiles: list });
       } catch (err) {
-        set({ hostsError: formatIpcError(err) });
+        set({ hostsProfiles: previous, hostsError: formatIpcError(err) });
       }
     }
   },
 
   addHostsRule: async (profileName, ip, hostname) => {
-    const list = get().hostsProfiles.map((p) => {
+    const previous = get().hostsProfiles;
+    const list = previous.map((p) => {
       if (p.name === profileName) {
         return {
           ...p,
@@ -395,13 +397,14 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         const { invoke } = await import("@tauri-apps/api/core");
         await invoke("save_hosts_profiles", { profiles: list });
       } catch (err) {
-        set({ hostsError: formatIpcError(err) });
+        set({ hostsProfiles: previous, hostsError: formatIpcError(err) });
       }
     }
   },
 
   removeHostsRule: async (profileName, hostname) => {
-    const list = get().hostsProfiles.map((p) => {
+    const previous = get().hostsProfiles;
+    const list = previous.map((p) => {
       if (p.name === profileName) {
         return {
           ...p,
@@ -417,19 +420,20 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         const { invoke } = await import("@tauri-apps/api/core");
         await invoke("save_hosts_profiles", { profiles: list });
       } catch (err) {
-        set({ hostsError: formatIpcError(err) });
+        set({ hostsProfiles: previous, hostsError: formatIpcError(err) });
       }
     }
   },
 
   addNewProfile: async (name) => {
     if (!name.trim()) return;
+    const previous = get().hostsProfiles;
     const newProf: HostsProfile = {
       name: name.trim(),
       enabled: true,
       rules: [],
     };
-    const list = [...get().hostsProfiles, newProf];
+    const list = [...previous, newProf];
     set({ hostsProfiles: list });
 
     if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
@@ -437,7 +441,7 @@ export const useDevToolsStore = create<DevToolsState>((set, get) => ({
         const { invoke } = await import("@tauri-apps/api/core");
         await invoke("save_hosts_profiles", { profiles: list });
       } catch (err) {
-        set({ hostsError: formatIpcError(err) });
+        set({ hostsProfiles: previous, hostsError: formatIpcError(err) });
       }
     }
   },
