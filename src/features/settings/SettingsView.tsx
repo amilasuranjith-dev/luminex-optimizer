@@ -2,8 +2,10 @@ import { useShallow } from "zustand/react/shallow";
 import React, { useEffect, useState } from "react";
 import { useSettingsStore } from "../../store/settingsStore";
 import { Badge } from "../../components/ui/Badge";
+import { formatIpcError } from "../../lib/ipcError";
 import {
   Activity,
+  AlertTriangle,
   Bug,
   Moon,
   RefreshCw,
@@ -14,12 +16,21 @@ import {
 import type { ModuleHealth } from "../../bindings/ModuleHealth";
 
 export const SettingsView: React.FC = () => {
-  const { settings, loading, loadSettings, updateSetting } = useSettingsStore(useShallow((s) => ({ settings: s.settings, loading: s.loading, loadSettings: s.loadSettings, updateSetting: s.updateSetting })));
+  const { settings, loading, error, loadSettings, updateSetting } = useSettingsStore(
+    useShallow((s) => ({
+      settings: s.settings,
+      loading: s.loading,
+      error: s.error,
+      loadSettings: s.loadSettings,
+      updateSetting: s.updateSetting,
+    }))
+  );
 
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [memoryBytes, setMemoryBytes] = useState<number>(24 * 1024 * 1024);
   const [dummyHealth, setDummyHealth] = useState<ModuleHealth>("Running");
   const [faultStatus, setFaultStatus] = useState<string>("");
+  const [diagError, setDiagError] = useState<string | null>(null);
 
   useEffect(() => {
     void loadSettings();
@@ -38,8 +49,9 @@ export const SettingsView: React.FC = () => {
           setDummyHealth(dummy[1]);
         }
       }
-    } catch {
-      // Fallback in browser preview mode
+      setDiagError(null);
+    } catch (err) {
+      setDiagError(formatIpcError(err));
     }
   };
 
@@ -101,6 +113,16 @@ export const SettingsView: React.FC = () => {
         <p className="text-xs text-luminex-textMuted numeric">
           Loading your settings…
         </p>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl border border-red-500/40 bg-red-950/30 text-red-300 text-xs flex items-center gap-2"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>Settings error: {error}</span>
+        </div>
       )}
 
       {/* Visual Theme Status — Locked Cyber-Emerald Dark Mode */}
@@ -235,7 +257,17 @@ export const SettingsView: React.FC = () => {
         </div>
 
         {showAdvanced && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+          <div className="space-y-3 pt-2">
+            {diagError && (
+              <div
+                role="alert"
+                className="p-3 rounded-lg border border-red-500/40 bg-red-950/30 text-red-300 text-xs flex items-center gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>Diagnostics failed: {diagError}</span>
+              </div>
+            )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="p-4 rounded-xl border border-emerald-500/20 bg-[#05080d]/60 space-y-3">
               <div className="flex items-center gap-2 text-xs font-bold text-[#00ff88]">
                 <Activity className="w-4 h-4" />
@@ -284,6 +316,7 @@ export const SettingsView: React.FC = () => {
                 <p className="text-[11px] text-[#00ff88] numeric">{faultStatus}</p>
               )}
               </>)}
+            </div>
             </div>
           </div>
         )}

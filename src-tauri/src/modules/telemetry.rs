@@ -120,6 +120,12 @@ impl LuminexModule for TelemetryModule {
                         match probe.sample_full().await {
                             Ok(snap) => {
                                 {
+                                    let mut h = health.lock().await;
+                                    if matches!(*h, ModuleHealth::Degraded(_)) {
+                                        *h = ModuleHealth::Running;
+                                    }
+                                }
+                                {
                                     let mut hist = history.lock();
                                     if hist.len() >= 60 {
                                         hist.pop_front();

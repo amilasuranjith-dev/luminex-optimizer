@@ -156,6 +156,26 @@ export const PortsView: React.FC = () => {
         </div>
       </div>
 
+      {/* Page-level Preview / Kill Error Banner (A-17) */}
+      {!killPreview && killError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl border border-red-500/40 bg-red-950/30 text-red-300 text-xs flex items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{killError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={closeKillModal}
+            className="text-red-300/80 hover:text-red-100 text-[11px] font-semibold"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card><CardContent className="p-5">

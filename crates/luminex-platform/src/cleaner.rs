@@ -435,125 +435,141 @@ impl CleanerProbe for WindowsCleanerProbe {
         }
 
         let roots = self.get_allowlisted_roots(category);
-        let mut candidates = Vec::new();
+        tokio::task::spawn_blocking(move || {
+            let mut candidates = Vec::new();
 
-        for (root, desc, risk) in roots {
-            if !root.exists() {
-                continue;
-            }
+            for (root, desc, risk) in roots {
+                if !root.exists() {
+                    continue;
+                }
 
-            // We never delete the root itself—only top-level child files/folders inside the root
-            if let Ok(entries) = std::fs::read_dir(&root) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
+                // We never delete the root itself—only top-level child files/folders inside the root
+                if let Ok(entries) = std::fs::read_dir(&root) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
 
-                    // Apply Developer Shield deny-list check
-                    let (is_prot, _) = is_path_protected(&path);
-                    if is_prot {
-                        continue;
-                    }
-
-                    // Check reparse point: symlinks and junctions are never traversed
-                    let is_reparse = is_reparse_point(&path);
-                    if is_reparse {
-                        continue;
-                    }
-
-                    if let Ok(meta) = std::fs::symlink_metadata(&path) {
-                        let is_dir = meta.is_dir();
-                        if is_dir && directory_has_protected_content(&path).0 {
-                            // A nested protected file/folder or reparse point shields the
-                            // entire directory from being counted or deleted.
+                        // Apply Developer Shield deny-list check
+                        let (is_prot, _) = is_path_protected(&path);
+                        if is_prot {
                             continue;
                         }
-                        let size = if is_dir {
-                            get_dir_size_bounded(&path, 4)
-                        } else {
-                            meta.len()
-                        };
 
-                        if size > 0 {
-                            candidates.push(CleanCandidate {
-                                path: path.to_string_lossy().to_string(),
-                                category,
-                                size_bytes: size,
-                                risk,
-                                description: desc.to_string(),
-                                is_dir,
-                            });
+                        // Check reparse point: symlinks and junctions are never traversed
+                        let is_reparse = is_reparse_point(&path);
+                        if is_reparse {
+                            continue;
+                        }
+
+                        if let Ok(meta) = std::fs::symlink_metadata(&path) {
+                            let is_dir = meta.is_dir();
+                            if is_dir && directory_has_protected_content(&path).0 {
+                                // A nested protected file/folder or reparse point shields the
+                                // entire directory from being counted or deleted.
+                                continue;
+                            }
+                            let size = if is_dir {
+                                get_dir_size_bounded(&path, 4)
+                            } else {
+                                meta.len()
+                            };
+
+                            if size > 0 {
+                                candidates.push(CleanCandidate {
+                                    path: path.to_string_lossy().to_string(),
+                                    category,
+                                    size_bytes: size,
+                                    risk,
+                                    description: desc.to_string(),
+                                    is_dir,
+                                });
+                            }
                         }
                     }
                 }
             }
-        }
 
-        Ok(candidates)
+            Ok(candidates)
+        })
+        .await
+        .map_err(|e| PlatformError::Win32 {
+            code: 1,
+            message: format!("Cleaner scan worker failed: {}", e),
+        })?
     }
 
     async fn delete_item(&self, path: &Path) -> PlatformResult<u64> {
-        // Mandatory runtime defense: re-check deny list!
-        let (is_prot, reason) = is_path_protected(path);
-        if is_prot {
-            return Err(PlatformError::ProtectedProcess(format!(
-                "Developer Shield prevented deletion of protected path {:?}: {}",
-                path, reason
-            )));
-        }
-
-        if is_reparse_point(path) {
-            return Err(PlatformError::AccessDenied);
-        }
-
-        if !path.exists() {
-            return Ok(0);
-        }
-
-        let meta = match std::fs::symlink_metadata(path) {
-            Ok(m) => m,
-            Err(_) => return Ok(0),
-        };
-
-        if meta.is_dir() {
-            let (has_protected, reason) = directory_has_protected_content(path);
-            if has_protected {
+        let path = path.to_path_buf();
+        tokio::task::spawn_blocking(move || {
+            let path = path.as_path();
+            // Mandatory runtime defense: re-check deny list!
+            let (is_prot, reason) = is_path_protected(path);
+            if is_prot {
                 return Err(PlatformError::ProtectedProcess(format!(
-                    "Developer Shield prevented deletion of {:?}: {}",
+                    "Developer Shield prevented deletion of protected path {:?}: {}",
                     path, reason
                 )));
             }
-        }
 
-        let size = if meta.is_dir() {
-            get_dir_size_bounded(path, 4)
-        } else {
-            meta.len()
-        };
+            if is_reparse_point(path) {
+                return Err(PlatformError::AccessDenied);
+            }
 
-        // Attempt deletion
-        let res = if meta.is_dir() {
-            std::fs::remove_dir_all(path)
-        } else {
-            std::fs::remove_file(path)
-        };
+            if !path.exists() {
+                return Ok(0);
+            }
 
-        match res {
-            Ok(_) => Ok(size),
-            Err(e) => {
-                // A directory removal that fails after part of its tree was deleted must not be
-                // reported as "nothing removed": surface it so the audit records it accurately.
-                if meta.is_dir() && path.exists() {
-                    tracing::warn!("Partial deletion of {:?}: {}", path, e);
-                    return Err(PlatformError::PartialDeletion(format!(
-                        "{}: {}",
-                        path.display(),
-                        e
+            let meta = match std::fs::symlink_metadata(path) {
+                Ok(m) => m,
+                Err(_) => return Ok(0),
+            };
+
+            if meta.is_dir() {
+                let (has_protected, reason) = directory_has_protected_content(path);
+                if has_protected {
+                    return Err(PlatformError::ProtectedProcess(format!(
+                        "Developer Shield prevented deletion of {:?}: {}",
+                        path, reason
                     )));
                 }
-                // Nothing was removed (in-use or locked file): skip gracefully
-                tracing::warn!("Skipping in-use or locked path {:?}: {}", path, e);
-                Ok(0)
             }
-        }
+
+            let size = if meta.is_dir() {
+                get_dir_size_bounded(path, 4)
+            } else {
+                meta.len()
+            };
+
+            // Attempt deletion
+            let res = if meta.is_dir() {
+                std::fs::remove_dir_all(path)
+            } else {
+                std::fs::remove_file(path)
+            };
+
+            match res {
+                Ok(_) => Ok(size),
+                Err(e) => {
+                    // A directory removal that fails after part of its tree was deleted must not be
+                    // reported as "nothing removed": surface it so the audit records it accurately.
+                    if meta.is_dir() && path.exists() {
+                        tracing::warn!("Partial deletion of {:?}: {}", path, e);
+                        return Err(PlatformError::PartialDeletion(format!(
+                            "{}: {}",
+                            path.display(),
+                            e
+                        )));
+                    }
+                    // Nothing was removed (in-use or locked file): skip gracefully
+                    tracing::warn!("Skipping in-use or locked path {:?}: {}", path, e);
+                    Ok(0)
+                }
+            }
+        })
+        .await
+        .map_err(|e| PlatformError::Win32 {
+            code: 1,
+            message: format!("Cleaner delete worker failed: {}", e),
+        })?
     }
 
     async fn is_process_running(&self, exe_name: &str) -> PlatformResult<bool> {

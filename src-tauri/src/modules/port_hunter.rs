@@ -226,6 +226,12 @@ impl LuminexModule for PortHunterModule {
                     _ = interval.tick() => {
                         match probe.get_sockets().await {
                             Ok(sockets) => {
+                                {
+                                    let mut h = health.lock().await;
+                                    if matches!(*h, ModuleHealth::Degraded(_)) {
+                                        *h = ModuleHealth::Running;
+                                    }
+                                }
                                 let _ = tx.send(sockets);
                             }
                             Err(e) => {

@@ -137,16 +137,93 @@ fn mtime_ms(path: &Path) -> Option<u64> {
     u64::try_from(since.as_millis()).ok()
 }
 
-/// Latest activity of a project: newest of its manifests and git metadata. `0` means unknown.
+/// Returns true if a `build` or `dist` directory inside a Git repo is explicitly listed in
+/// `.gitignore`, preventing deletion of hand-written tracked directories (A-24).
+pub fn is_git_ignored_output_dir(project: &Path, dir_name: &str) -> bool {
+    if !project.join(".git").exists() {
+        return true;
+    }
+    let Ok(gitignore) = std::fs::read_to_string(project.join(".gitignore")) else {
+        return false;
+    };
+    let target = dir_name.to_ascii_lowercase();
+    for raw_line in gitignore.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with('!') {
+            continue;
+        }
+        let normalized = trimmed
+            .trim_start_matches("**/")
+            .trim_start_matches("./")
+            .trim_start_matches('/')
+            .trim_end_matches("/**")
+            .trim_end_matches("/*")
+            .trim_end_matches('/')
+            .to_ascii_lowercase();
+        if normalized == target {
+            return true;
+        }
+    }
+    false
+}
+
+/// Bounded walk of common source directories (depth <= 2, max 128 entries) to detect recent code
+/// edits even when manifest files haven't been touched (A-24).
+fn newest_source_mtime_ms(project: &Path) -> u64 {
+    const SOURCE_DIRS: [&str; 6] = ["src", "app", "crates", "lib", "pages", "components"];
+    const MAX_ENTRIES: usize = 128;
+    let mut newest = 0u64;
+    let mut visited = 0usize;
+    let mut stack: Vec<(PathBuf, usize)> = SOURCE_DIRS
+        .iter()
+        .map(|name| (project.join(name), 0usize))
+        .filter(|(p, _)| p.is_dir() && !is_reparse_point(p))
+        .collect();
+
+    while let Some((dir, depth)) = stack.pop() {
+        if visited >= MAX_ENTRIES {
+            break;
+        }
+        if let Some(m) = mtime_ms(&dir) {
+            newest = newest.max(m);
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            visited = visited.saturating_add(1);
+            if visited > MAX_ENTRIES {
+                break;
+            }
+            let path = entry.path();
+            if is_reparse_point(&path) {
+                continue;
+            }
+            if let Some(m) = mtime_ms(&path) {
+                newest = newest.max(m);
+            }
+            if depth < 2 && path.is_dir() {
+                stack.push((path, depth + 1));
+            }
+        }
+    }
+    newest
+}
+
+/// Latest activity of a project: newest of its manifests, git metadata, and source tree. `0` means unknown.
 pub fn project_last_activity_ms(project: &Path) -> u64 {
     let probes = [
         project.join("package.json"),
         project.join("Cargo.toml"),
         project.join("build.gradle"),
+        project.join("build.gradle.kts"),
+        project.join("package-lock.json"),
+        project.join("Cargo.lock"),
         project.join(".git").join("index"),
         project.join(".git").join("HEAD"),
     ];
-    probes.iter().filter_map(|p| mtime_ms(p)).max().unwrap_or(0)
+    let manifest_max = probes.iter().filter_map(|p| mtime_ms(p)).max().unwrap_or(0);
+    manifest_max.max(newest_source_mtime_ms(project))
 }
 
 /// A stale artifact directory discovered by the scanner. `artifact_id` is assigned by the
@@ -184,6 +261,13 @@ fn evaluate_candidate(
     if directory_has_protected_content(artifact).0 {
         // Any nested .git/.env/.claude/.ssh/.gnupg/SDK home or reparse point shields the
         // entire artifact directory from being counted as a cleanable candidate.
+        return None;
+    }
+    if matches!(kind, ArtifactKind::BuildOutput | ArtifactKind::DistOutput)
+        && !is_git_ignored_output_dir(project, kind.dir_name())
+    {
+        // In a Git repo, skip `build` / `dist` unless explicitly gitignored so hand-written
+        // tracked files are never treated as disposable build artifacts (A-24).
         return None;
     }
     let last = project_last_activity_ms(project);
@@ -530,5 +614,36 @@ mod tests {
             );
             let _ = std::fs::remove_dir_all(&root);
         }
+    }
+
+    #[test]
+    fn unignored_git_build_and_dist_dirs_are_skipped_while_gitignored_ones_are_found() {
+        let tracked = temp_project(
+            "tracked_dist",
+            &[
+                "proj/package.json",
+                "proj/.git/HEAD",
+                "proj/dist/handwritten.js",
+            ],
+        );
+        let tracked_proj = tracked.join("proj");
+        let later = project_last_activity_ms(&tracked_proj) + 30 * DAY;
+        assert!(scan_dev_artifacts(std::slice::from_ref(&tracked), 14, later).is_empty());
+        let _ = std::fs::remove_dir_all(&tracked);
+
+        let ignored = temp_project(
+            "ignored_dist",
+            &["proj/package.json", "proj/.git/HEAD", "proj/dist/bundle.js"],
+        );
+        let ignored_proj = ignored.join("proj");
+        let _ = std::fs::write(ignored_proj.join(".gitignore"), "node_modules/\ndist/\n");
+        let later_ign = project_last_activity_ms(&ignored_proj) + 30 * DAY;
+        let found = scan_dev_artifacts(std::slice::from_ref(&ignored), 14, later_ign);
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            found.first().map(|c| c.kind),
+            Some(ArtifactKind::DistOutput)
+        );
+        let _ = std::fs::remove_dir_all(&ignored);
     }
 }
